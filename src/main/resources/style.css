@@ -1,0 +1,258 @@
+/* ============================================================
+   style.css  —  Planora UI stylesheet
+   Target: JavaFX 21 / JDK 17
+   Logo: Gold (#FFD700) | User name: Soft Ice Blue (#E8F0FE)
+   ============================================================ */
+
+/* ── Root defaults ─────────────────────────────────────────── */
+.root {
+    -fx-font-family: "Segoe UI";
+    -fx-font-size: 13px;
+    -fx-background-color: #F4F6FB;
+}
+
+/* ── Brand Logo (Gold) ─────────────────────────────────────── */
+.brand-logo {
+    -fx-text-fill: #FFD700 !important;
+}
+
+/* ── Header User Name (Soft Ice Blue) ──────────────────────── */
+.header-user {
+    -fx-text-fill: #E8F0FE !important;
+}
+
+/* ── TableView ─────────────────────────────────────────────── */
+.table-view {
+    -fx-background-color: transparent;
+    -fx-border-color: #E2E8F5;
+    -fx-border-radius: 8px;
+    -fx-background-radius: 8px;
+    -fx-table-cell-border-color: #E2E8F5;
+}
+
+.table-view .column-header-background {
+    -fx-background-color: #F4F6FB;
+    -fx-background-radius: 8px 8px 0 0;
+}
+
+.table-view .column-header,
+.table-view .filler {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent transparent #E2E8F5 transparent;
+    -fx-padding: 10px 14px;
+}
+
+.table-view .column-header .label {
+    -fx-font-family: "Segoe UI";
+    -fx-font-weight: bold;
+    -fx-font-size: 12px;
+    -fx-text-fill: #6B7A99;
+    -fx-text-transform: uppercase;
+}
+
+/* Alternating row colours */
+.table-row-cell:even {
+    -fx-background-color: #FFFFFF;
+}
+.table-row-cell:odd {
+    -fx-background-color: #F9FAFD;
+}
+
+/* Hover highlight */
+.table-row-cell:hover {
+    -fx-background-color: #EBF2FF;
+    -fx-cursor: hand;
+}
+
+/* Selected row */
+.table-row-cell:selected {
+    -fx-background-color: #D6E4FF;
+}
+.table-row-cell:selected .table-cell {
+    -fx-text-fill: #1A2340;
+}
+
+.table-cell {
+    -fx-text-fill: #1A2340;
+    -fx-font-size: 13px;
+    -fx-padding: 10px 14px;
+    -fx-border-color: transparent transparent #E2E8F5 transparent;
+}
+
+/* Hide empty rows */
+.table-view .placeholder {
+    -fx-background-color: transparent;
+}
+
+/* Scrollbar inside table */
+.table-view .scroll-bar:vertical {
+    -fx-background-color: transparent;
+    -fx-pref-width: 8px;
+}
+.table-view .scroll-bar:vertical .thumb {
+    -fx-background-color: #CBD5E1;
+    -fx-background-radius: 4px;
+}
+
+/* ── ScrollPane ────────────────────────────────────────────── */
+.scroll-pane {
+    -fx-background-color: transparent;
+    -fx-border-color: transparent;
+}
+.scroll-pane .viewport {
+    -fx-background-color: transparent;
+}
+.scroll-bar:vertical .thumb {
+    -fx-background-color: #CBD5E1;
+    -fx-background-radius: 4px;
+}
+.scroll-bar:vertical {
+    -fx-pref-width: 8px;
+    -fx-background-color: transparent;
+}
+.scroll-bar .increment-button,
+.scroll-bar .decrement-button {
+    -fx-opacity: 0;
+    -fx-pref-height: 0;
+}
+
+/* ── ComboBox ──────────────────────────────────────────────── */
+.combo-box {
+    -fx-background-radius: 7px;
+    -fx-border-radius: 7px;
+    -fx-border-color: #E2E8F5;
+    -fx-background-color: #FFFFFF;
+    -fx-font-size: 13px;
+}
+.combo-box:focused {
+    -fx-border-color: #3B7DD8;
+    -fx-effect: dropshadow(gaussian, #5B9AEE, 6, 0.25, 0, 0);
+}
+.combo-box .list-cell {
+    -fx-padding: 6px 12px;
+    -fx-background-color: transparent;
+    -fx-text-fill: #1A2340;
+}
+.combo-box-popup .list-view {
+    -fx-background-color: #FFFFFF;
+    -fx-border-color: #E2E8F5;
+    -fx-border-radius: 8px;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.12), 12, 0, 0, 4);
+}
+.combo-box-popup .list-view .list-cell:hover {
+    -fx-background-color: #EBF2FF;
+}
+.combo-box-popup .list-view .list-cell:selected {
+    -fx-background-color: #D6E4FF;
+    -fx-text-fill: #1A2340;
+}
+
+/* ── TextField / PasswordField ─────────────────────────────── */
+.text-field,
+.password-field {
+    -fx-background-radius: 7px;
+    -fx-border-radius: 7px;
+    -fx-border-color: #E2E8F5;
+    -fx-background-color: #FFFFFF;
+    -fx-padding: 10px 14px;
+    -fx-font-size: 13px;
+    -fx-text-fill: #1A2340;
+    -fx-prompt-text-fill: #A0AABF;
+}
+.text-field:focused,
+.password-field:focused {
+    -fx-border-color: #3B7DD8;
+    -fx-effect: dropshadow(gaussian, #5B9AEE, 6, 0.30, 0, 0);
+}
+
+/* ── TextArea ──────────────────────────────────────────────── */
+.text-area {
+    -fx-background-radius: 7px;
+    -fx-border-radius: 7px;
+    -fx-border-color: #E2E8F5;
+    -fx-background-color: #FFFFFF;
+    -fx-font-size: 13px;
+    -fx-text-fill: #1A2340;
+    -fx-prompt-text-fill: #A0AABF;
+}
+.text-area .content {
+    -fx-background-color: transparent;
+    -fx-padding: 10px 14px;
+}
+.text-area:focused {
+    -fx-border-color: #3B7DD8;
+}
+
+/* ── Button base ───────────────────────────────────────────── */
+.button {
+    -fx-cursor: hand;
+    -fx-background-radius: 7px;
+    -fx-border-radius: 7px;
+    -fx-font-family: "Segoe UI";
+    -fx-font-size: 13px;
+}
+.button:focused {
+    -fx-focus-color: transparent;
+    -fx-faint-focus-color: transparent;
+}
+
+/* ── Dialog ────────────────────────────────────────────────── */
+.dialog-pane {
+    -fx-background-color: #FFFFFF;
+    -fx-font-family: "Segoe UI";
+    -fx-border-radius: 10px;
+    -fx-background-radius: 10px;
+}
+.dialog-pane .header-panel {
+    -fx-background-color: #F4F6FB;
+    -fx-background-radius: 10px 10px 0 0;
+}
+.dialog-pane .button-bar .button {
+    -fx-background-color: #1C3461;
+    -fx-text-fill: white;
+    -fx-padding: 8px 20px;
+    -fx-background-radius: 6px;
+}
+.dialog-pane .button-bar .button:hover {
+    -fx-background-color: #3B7DD8;
+}
+.dialog-pane .button-bar .cancel-button {
+    -fx-background-color: transparent;
+    -fx-text-fill: #1C3461;
+    -fx-border-color: #E2E8F5;
+}
+.dialog-pane .button-bar .cancel-button:hover {
+    -fx-background-color: #F4F6FB;
+}
+
+/* ── ProgressIndicator ─────────────────────────────────────── */
+.progress-indicator .indicator {
+    -fx-background-color: transparent;
+}
+.progress-indicator .progress {
+    -fx-background-color: #3B7DD8;
+}
+.progress-indicator .percentage {
+    -fx-fill: transparent;
+}
+
+/* ── Tooltip ───────────────────────────────────────────────── */
+.tooltip {
+    -fx-background-color: #1A2340;
+    -fx-text-fill: white;
+    -fx-font-size: 12px;
+    -fx-background-radius: 5px;
+    -fx-padding: 6px 12px;
+    -fx-effect: dropshadow(gaussian, rgba(0,0,0,0.15), 8, 0, 0, 2);
+}
+
+/* ── Label ─────────────────────────────────────────────────── */
+.label {
+    /* Let inline styles control text color */
+}
+
+/* ── Separator ─────────────────────────────────────────────── */
+.separator .line {
+    -fx-border-color: #E2E8F5;
+    -fx-border-width: 1px;
+}
