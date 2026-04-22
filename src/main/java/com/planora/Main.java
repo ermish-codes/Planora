@@ -1,5 +1,10 @@
 package com.planora;
 
+import java.sql.Connection;
+import java.sql.Statement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+
 import javafx.application.Application;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
@@ -145,19 +150,30 @@ public class Main extends Application {
     private void testDatabaseConnection() {
         boolean connected = DatabaseConnection.testConnection();
         if (connected) {
-            connectionStatusLabel.setText("✅ Database connected successfully!");
+            connectionStatusLabel.setText(" Database connected successfully!");
             connectionStatusLabel.setStyle("-fx-text-fill: green;");
         } else {
-            connectionStatusLabel.setText("❌ Database connection failed");
+            connectionStatusLabel.setText(" Database connection failed");
             connectionStatusLabel.setStyle("-fx-text-fill: red;");
         }
     }
 
     private void fetchAndDisplayUsers() {
-        try {
-            String usersJson = DatabaseConnection.fetchUsers();
-            showInfoDialog("Users in Database", usersJson);
-        } catch (IOException e) {
+        String query = "SELECT user_id, full_name, email, role FROM users";
+        try (Connection conn = DatabaseConnection.getConnection();
+             Statement stmt = conn.createStatement();
+             ResultSet rs = stmt.executeQuery(query)) {
+
+            StringBuilder sb = new StringBuilder();
+            while (rs.next()) {
+                sb.append("ID: ").append(rs.getInt("user_id"))
+                        .append(", Name: ").append(rs.getString("full_name"))
+                        .append(", Email: ").append(rs.getString("email"))
+                        .append(", Role: ").append(rs.getString("role"))
+                        .append("\n");
+            }
+            showInfoDialog("Users in Database", sb.toString());
+        } catch (SQLException e) {
             showErrorDialog("Failed to Fetch Users", e);
         }
     }
