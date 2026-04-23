@@ -7,6 +7,8 @@ import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 import javafx.scene.paint.Color;
 import java.sql.*;
+import java.time.LocalDate;
+import java.util.*;
 
 public class ProposalDetailView extends VBox {
 
@@ -31,7 +33,6 @@ public class ProposalDetailView extends VBox {
     private void buildUI() {
         getChildren().clear();
 
-        // Back button
         Button backBtn = new Button("← Back to Proposals");
         backBtn.setStyle("-fx-background-color: transparent; -fx-text-fill: #1C3461; -fx-font-size: 13px; -fx-cursor: hand;");
         backBtn.setOnAction(e -> onBack.run());
@@ -62,10 +63,23 @@ public class ProposalDetailView extends VBox {
                 societyLabel.setFont(Font.font("Segoe UI", 14));
                 societyLabel.setTextFill(Color.web("#6B7A99"));
 
-                // Status badge
                 String status = rs.getString("status");
                 Label statusBadge = statusBadge(status);
                 headerCard.getChildren().addAll(eventName, societyLabel, statusBadge);
+
+                // Date Range Card
+                VBox dateCard = new VBox(10);
+                dateCard.setStyle("-fx-background-color: white; -fx-background-radius: 10px; -fx-padding: 20px;");
+                Label dateTitle = new Label("📅 Event Dates");
+                dateTitle.setFont(Font.font("Georgia", FontWeight.BOLD, 16));
+
+                LocalDate startDate = rs.getDate("proposed_date") != null ? rs.getDate("proposed_date").toLocalDate() : null;
+                LocalDate endDate = rs.getDate("end_date") != null ? rs.getDate("end_date").toLocalDate() : startDate;
+
+                Label dateRange = new Label((startDate != null ? startDate.toString() : "N/A") +
+                        "  →  " + (endDate != null ? endDate.toString() : "N/A"));
+                dateRange.setFont(Font.font("Segoe UI", 14));
+                dateCard.getChildren().addAll(dateTitle, dateRange);
 
                 // Details Grid
                 GridPane detailsGrid = new GridPane();
@@ -74,12 +88,11 @@ public class ProposalDetailView extends VBox {
                 detailsGrid.setPadding(new Insets(20));
                 detailsGrid.setStyle("-fx-background-color: white; -fx-background-radius: 10px;");
 
-                addDetailRow(detailsGrid, 0, "📅 Event Date", rs.getString("proposed_date"));
-                addDetailRow(detailsGrid, 1, "📍 Venue", rs.getString("venue"));
-                addDetailRow(detailsGrid, 2, "💰 Estimated Budget", "Rs " + rs.getDouble("estimated_budget"));
+                addDetailRow(detailsGrid, 0, "📍 Venue", rs.getString("venue"));
+                addDetailRow(detailsGrid, 1, "💰 Estimated Budget", "Rs " + rs.getDouble("estimated_budget"));
 
                 double allocated = rs.getDouble("allocated_budget");
-                addDetailRow(detailsGrid, 3, "✅ Allocated Budget", allocated > 0 ? "Rs " + allocated : "Not allocated");
+                addDetailRow(detailsGrid, 2, "✅ Allocated Budget", allocated > 0 ? "Rs " + allocated : "Not allocated");
 
                 // Objectives
                 VBox objectivesCard = new VBox(10);
@@ -105,42 +118,83 @@ public class ProposalDetailView extends VBox {
                     getChildren().add(feedbackCard);
                 }
 
-                // Resources Booked
-                VBox resourcesCard = new VBox(10);
-                resourcesCard.setStyle("-fx-background-color: white; -fx-background-radius: 10px; -fx-padding: 20px;");
-                Label resTitle = new Label("📦 Booked Resources");
+                // Resources Booked by Date
+                VBox resourcesByDateCard = new VBox(15);
+                resourcesByDateCard.setStyle("-fx-background-color: white; -fx-background-radius: 10px; -fx-padding: 20px;");
+                Label resTitle = new Label("📦 Booked Resources by Date");
                 resTitle.setFont(Font.font("Georgia", FontWeight.BOLD, 16));
-                resourcesCard.getChildren().add(resTitle);
+                resourcesByDateCard.getChildren().add(resTitle);
 
-                String resQuery = """
-                    SELECT r.resource_name, r.resource_type, rb.booking_date, rb.start_time, rb.end_time
-                    FROM resource_bookings rb
-                    JOIN resources r ON rb.resource_id = r.resource_id
-                    WHERE rb.proposal_id = ?
+                // Get all distinct booking dates for this proposal
+                String dateQuery = """
+                    SELECT DISTINCT booking_date
+                    FROM resource_bookings
+                    WHERE proposal_id = ? AND status IN ('CONFIRMED', 'TENTATIVE')
+                    ORDER BY booking_date
                 """;
-                try (PreparedStatement resStmt = connection.prepareStatement(resQuery)) {
-                    resStmt.setInt(1, proposalId);
-                    ResultSet resRs = resStmt.executeQuery();
-                    boolean hasResources = false;
-                    while (resRs.next()) {
-                        hasResources = true;
-                        Label resLabel = new Label(resRs.getString("resource_name") + " (" + resRs.getString("resource_type") +
-                                ") · " + resRs.getDate("booking_date") + " · " +
-                                resRs.getTime("start_time") + " - " + resRs.getTime("end_time"));
-                        resLabel.setFont(Font.font("Segoe UI", 13));
-                        resourcesCard.getChildren().add(resLabel);
+
+                try (PreparedStatement dateStmt = connection.prepareStatement(dateQuery)) {
+                    dateStmt.setInt(1, proposalId);
+                    ResultSet dateRs = dateStmt.executeQuery();
+
+                    boolean hasBookings = false;
+                    while (dateRs.next()) {
+                        hasBookings = true;
+                        LocalDate bookingDate = dateRs.getDate("booking_date").toLocalDate();
+
+                        // Date header
+                        Label dateHeader = new Label("📅 " + bookingDate.toString());
+                        dateHeader.setFont(Font.font("Segoe UI", FontWeight.BOLD, 14));
+                        dateHeader.setTextFill(Color.web("#1C3461"));
+                        resourcesByDateCard.getChildren().add(dateHeader);
+
+                        // Resources for this date
+                        String resQuery = """
+                            SELECT r.resource_name, r.resource_type, rb.start_time, rb.end_time, rb.status
+                            FROM resource_bookings rb
+                            JOIN resources r ON rb.resource_id = r.resource_id
+                            WHERE rb.proposal_id = ? AND rb.booking_date = ? AND rb.status IN ('CONFIRMED', 'TENTATIVE')
+                            ORDER BY rb.start_time
+                        """;
+
+                        try (PreparedStatement resStmt = connection.prepareStatement(resQuery)) {
+                            resStmt.setInt(1, proposalId);
+                            resStmt.setDate(2, java.sql.Date.valueOf(bookingDate));
+                            ResultSet resRs = resStmt.executeQuery();
+
+                            boolean hasResourcesForDay = false;
+                            while (resRs.next()) {
+                                hasResourcesForDay = true;
+                                String resourceInfo = "    • " + resRs.getString("resource_name") +
+                                        " (" + resRs.getString("resource_type") + ")  " +
+                                        resRs.getTime("start_time").toLocalTime() + " – " +
+                                        resRs.getTime("end_time").toLocalTime();
+
+                                Label resLabel = new Label(resourceInfo);
+                                resLabel.setFont(Font.font("Segoe UI", 13));
+                                resourcesByDateCard.getChildren().add(resLabel);
+                            }
+
+                            if (!hasResourcesForDay) {
+                                Label noResLabel = new Label("    No resources booked for this date.");
+                                noResLabel.setFont(Font.font("Segoe UI", 12));
+                                noResLabel.setTextFill(Color.GRAY);
+                                resourcesByDateCard.getChildren().add(noResLabel);
+                            }
+                        }
                     }
-                    if (!hasResources) {
-                        Label noResLabel = new Label("No resources booked yet.");
-                        noResLabel.setFont(Font.font("Segoe UI", 13));
-                        noResLabel.setTextFill(Color.GRAY);
-                        resourcesCard.getChildren().add(noResLabel);
+
+                    if (!hasBookings) {
+                        Label noBookingLabel = new Label("No resources have been booked for this event yet.");
+                        noBookingLabel.setFont(Font.font("Segoe UI", 13));
+                        noBookingLabel.setTextFill(Color.GRAY);
+                        resourcesByDateCard.getChildren().add(noBookingLabel);
                     }
                 }
 
-                getChildren().addAll(headerCard, detailsGrid, objectivesCard, resourcesCard);
+                getChildren().addAll(headerCard, dateCard, detailsGrid, objectivesCard, resourcesByDateCard);
 
-                // Mentor Feedback Section (input - only if mentor and status allows)
+                // Mentor Feedback Input Section
                 if (isMentor) {
                     String currentStatus = rs.getString("status");
                     if (currentStatus.equals("PENDING_MENTOR_REVIEW") || currentStatus.equals("MODIFICATION_REQUESTED")) {
@@ -203,7 +257,6 @@ public class ProposalDetailView extends VBox {
                         "-fx-background-radius: 20px;" +
                         "-fx-padding: 3px 10px;"
         );
-        badge.setMaxWidth(Double.MAX_VALUE);
         return badge;
     }
 
@@ -221,7 +274,7 @@ public class ProposalDetailView extends VBox {
             alert.setContentText("Proposal " + status.toLowerCase().replace("_", " ") + " successfully!");
             alert.showAndWait();
 
-            onBack.run();  // Return to list
+            onBack.run();
         } catch (SQLException e) {
             e.printStackTrace();
             Alert alert = new Alert(Alert.AlertType.ERROR, "Failed to update: " + e.getMessage());

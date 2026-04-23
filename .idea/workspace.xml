@@ -5,15 +5,15 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="0305f5f4-4fd5-40b4-a393-aee14e4a8c72" name="Changes" comment="">
-      <change afterPath="$PROJECT_DIR$/src/main/java/com/planora/AdminDashboard.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/com/planora/MentorDashboard.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/com/planora/ProposalDetailView.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/com/planora/ResourceSelectionView.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/com/planora/ReviewProposalsView.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/com/planora/SocietyManagementView.java" afterDir="false" />
-      <change afterPath="$PROJECT_DIR$/src/main/java/com/planora/SubmitProposalView.java" afterDir="false" />
+      <change afterPath="$PROJECT_DIR$/src/main/java/com/planora/ConflictDetector.java" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/Planora_schema.sql" beforeDir="false" afterPath="$PROJECT_DIR$/Planora_schema.sql" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/com/planora/AdminDashboard.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/com/planora/AdminDashboard.java" afterDir="false" />
       <change beforePath="$PROJECT_DIR$/src/main/java/com/planora/Main.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/com/planora/Main.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/com/planora/ProposalDetailView.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/com/planora/ProposalDetailView.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/com/planora/ResourceSelectionView.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/com/planora/ResourceSelectionView.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/com/planora/ReviewProposalsView.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/com/planora/ReviewProposalsView.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/com/planora/SubmitProposalView.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/com/planora/SubmitProposalView.java" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />

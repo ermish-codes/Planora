@@ -9,6 +9,7 @@ import javafx.scene.paint.Color;
 import javafx.scene.effect.DropShadow;
 import java.sql.*;
 import java.time.LocalDate;
+import java.time.LocalTime;
 
 public class SubmitProposalView extends VBox {
 
@@ -65,7 +66,8 @@ public class SubmitProposalView extends VBox {
         objectivesArea.setPromptText("Event objectives and description");
         objectivesArea.setPrefRowCount(3);
 
-        DatePicker datePicker = new DatePicker(LocalDate.now().plusDays(7));
+        DatePicker startDatePicker = new DatePicker(LocalDate.now().plusDays(7));
+        DatePicker endDatePicker = new DatePicker(LocalDate.now().plusDays(7));
 
         TextField venueField = new TextField();
         venueField.setPromptText("Preferred venue");
@@ -83,11 +85,12 @@ public class SubmitProposalView extends VBox {
             String societySelection = societyCombo.getValue();
             String eventName = eventNameField.getText().trim();
             String objectives = objectivesArea.getText().trim();
-            LocalDate eventDate = datePicker.getValue();
+            LocalDate startDate = startDatePicker.getValue();
+            LocalDate endDate = endDatePicker.getValue();
             String venue = venueField.getText().trim();
             String budgetText = budgetField.getText().trim();
 
-            if (societySelection == null || eventName.isEmpty() || eventDate == null) {
+            if (societySelection == null || eventName.isEmpty() || startDate == null || endDate == null) {
                 errorLabel.setText("Please fill all required fields");
                 errorLabel.setVisible(true);
                 return;
@@ -97,11 +100,16 @@ public class SubmitProposalView extends VBox {
                 errorLabel.setVisible(true);
                 return;
             }
+            if (endDate.isBefore(startDate)) {
+                errorLabel.setText("End date must be on or after start date.");
+                errorLabel.setVisible(true);
+                return;
+            }
 
             int societyId = Integer.parseInt(societySelection.split(" - ")[0]);
             double budget = budgetText.isEmpty() ? 0 : Double.parseDouble(budgetText);
 
-            submitProposalAndContinue(societyId, eventName, objectives, eventDate, venue, budget);
+            submitProposalAndContinue(societyId, eventName, objectives, startDate, endDate, venue, budget);
             errorLabel.setVisible(false);
         });
 
@@ -111,14 +119,16 @@ public class SubmitProposalView extends VBox {
         form.add(eventNameField, 1, 1);
         form.add(fieldLabel("Objectives"), 0, 2);
         form.add(objectivesArea, 1, 2);
-        form.add(fieldLabel("Event Date"), 0, 3);
-        form.add(datePicker, 1, 3);
-        form.add(fieldLabel("Venue"), 0, 4);
-        form.add(venueField, 1, 4);
-        form.add(fieldLabel("Budget (Rs)"), 0, 5);
-        form.add(budgetField, 1, 5);
-        form.add(submitBtn, 1, 6);
-        form.add(errorLabel, 1, 7);
+        form.add(fieldLabel("Start Date"), 0, 3);
+        form.add(startDatePicker, 1, 3);
+        form.add(fieldLabel("End Date"), 0, 4);
+        form.add(endDatePicker, 1, 4);
+        form.add(fieldLabel("Venue"), 0, 5);
+        form.add(venueField, 1, 5);
+        form.add(fieldLabel("Budget (Rs)"), 0, 6);
+        form.add(budgetField, 1, 6);
+        form.add(submitBtn, 1, 7);
+        form.add(errorLabel, 1, 8);
 
         formCard.getChildren().add(form);
         getChildren().addAll(backBtn, titleLabel, formCard);
@@ -139,42 +149,97 @@ public class SubmitProposalView extends VBox {
     }
 
     private void submitProposalAndContinue(int societyId, String eventName, String objectives,
-                                           LocalDate eventDate, String venue, double budget) {
-        String query = "INSERT INTO event_proposals (society_id, event_name, objectives, proposed_date, venue, estimated_budget, status, submitted_by) " +
-                "VALUES (?, ?, ?, ?, ?, ?, 'PENDING_MENTOR_REVIEW', ?); SELECT SCOPE_IDENTITY();";
+                                           LocalDate startDate, LocalDate endDate,
+                                           String venue, double budget) {
+        String query = "INSERT INTO event_proposals (society_id, event_name, objectives, " +
+                "proposed_date, end_date, venue, estimated_budget, status, submitted_by) " +
+                "VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING_MENTOR_REVIEW', ?); SELECT SCOPE_IDENTITY();";
         try (PreparedStatement stmt = connection.prepareStatement(query)) {
             stmt.setInt(1, societyId);
             stmt.setString(2, eventName);
             stmt.setString(3, objectives);
-            stmt.setDate(4, java.sql.Date.valueOf(eventDate));
-            stmt.setString(5, venue);
-            stmt.setDouble(6, budget);
-            stmt.setInt(7, currentUser.userId);
+            stmt.setDate(4, java.sql.Date.valueOf(startDate));
+            stmt.setDate(5, java.sql.Date.valueOf(endDate));
+            stmt.setString(6, venue);
+            stmt.setDouble(7, budget);
+            stmt.setInt(8, currentUser.userId);
 
             ResultSet rs = stmt.executeQuery();
             int proposalId = 0;
-            if (rs.next()) {
-                proposalId = rs.getInt(1);
-            }
+            if (rs.next()) proposalId = rs.getInt(1);
 
-            // Open resource selection with the new proposal ID
-            ResourceSelectionView resourceView = new ResourceSelectionView(
-                    connection,
-                    proposalId,
-                    eventDate,
-                    () -> {
-                        getChildren().clear();
-                        onBack.run();  // Return to dashboard after resources selected
-                    }
-            );
-            getChildren().clear();
-            getChildren().add(resourceView);
+            showDayPickerForBooking(proposalId, startDate, endDate);
 
         } catch (SQLException e) {
             e.printStackTrace();
             Alert alert = new Alert(Alert.AlertType.ERROR, "Failed to submit proposal: " + e.getMessage());
             alert.showAndWait();
         }
+    }
+
+    private void showDayPickerForBooking(int proposalId, LocalDate startDate, LocalDate endDate) {
+        VBox dayPickerBox = new VBox(20);
+        dayPickerBox.setPadding(new Insets(30));
+        dayPickerBox.setStyle("-fx-background-color: #F4F6FB;");
+
+        Button backBtn = new Button("← Back");
+        backBtn.setStyle("-fx-background-color: transparent; -fx-text-fill: #1C3461; -fx-font-size: 13px; -fx-cursor: hand;");
+        backBtn.setOnAction(e -> {
+            getChildren().clear();
+            buildUI();
+        });
+
+        Label title = new Label("Book Resources for a Specific Day");
+        title.setFont(Font.font("Georgia", FontWeight.BOLD, 20));
+
+        Label rangeLabel = new Label("Event runs from " + startDate + " to " + endDate);
+        rangeLabel.setFont(Font.font("Segoe UI", 13));
+
+        DatePicker dayPicker = new DatePicker(startDate);
+        dayPicker.setDayCellFactory(picker -> new DateCell() {
+            @Override
+            public void updateItem(LocalDate date, boolean empty) {
+                super.updateItem(date, empty);
+                if (date.isBefore(startDate) || date.isAfter(endDate)) {
+                    setDisable(true);
+                    setStyle("-fx-background-color: #f0f0f0;");
+                }
+            }
+        });
+
+        Label errorLabel = new Label();
+        errorLabel.setTextFill(Color.web("#D93025"));
+
+        HBox buttons = new HBox(15);
+
+        Button bookBtn = new Button("Book Resources for Selected Day");
+        bookBtn.setStyle("-fx-background-color: #1C3461; -fx-text-fill: white; -fx-font-weight: bold; -fx-padding: 10px 24px; -fx-cursor: hand; -fx-background-radius: 6px;");
+        bookBtn.setOnAction(e -> {
+            LocalDate chosenDate = dayPicker.getValue();
+            if (chosenDate == null) {
+                errorLabel.setText("Please pick a date.");
+                return;
+            }
+
+            ResourceSelectionView resourceView = new ResourceSelectionView(
+                    connection, proposalId, chosenDate, currentUser.userId,
+                    () -> {
+                        getChildren().clear();
+                        showDayPickerForBooking(proposalId, startDate, endDate);
+                    }
+            );
+            getChildren().clear();
+            getChildren().add(resourceView);
+        });
+
+        Button doneBtn = new Button("Done – Return to Dashboard");
+        doneBtn.setStyle("-fx-background-color: transparent; -fx-text-fill: #1C3461; -fx-font-size: 13px; -fx-cursor: hand;");
+        doneBtn.setOnAction(e -> onBack.run());
+
+        buttons.getChildren().addAll(bookBtn, doneBtn);
+        dayPickerBox.getChildren().addAll(backBtn, title, rangeLabel, dayPicker, errorLabel, buttons);
+        getChildren().clear();
+        getChildren().add(dayPickerBox);
     }
 
     private String surfaceCardStyle() {

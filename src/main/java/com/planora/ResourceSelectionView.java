@@ -1,40 +1,66 @@
 package com.planora;
 
+import javafx.application.Platform;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 import javafx.scene.paint.Color;
 import javafx.scene.effect.DropShadow;
+
 import java.sql.*;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.*;
-import java.sql.Time;
 
 public class ResourceSelectionView extends VBox {
 
-    private final Connection connection;
-    private final int proposalId;
-    private final LocalDate eventDate;
-    private final Runnable onComplete;
-    private final Map<Integer, ResourceBooking> selectedResources = new HashMap<>();
+    private final Connection       connection;
+    private final int              proposalId;
+    private final LocalDate        eventDate;
+    private final int              submittedBy;
+    private final Runnable         onComplete;
 
-    private static final String C_PRIMARY = "#1C3461";
-    private static final String C_SURFACE = "#FFFFFF";
-    private static final String C_SUCCESS = "#1D9E5C";
-    private static final String C_DANGER = "#D93025";
-    private static final String C_WARNING = "#E07B2A";
+    private final List<ResourceBooking> selectedResources = new ArrayList<>();
+    private int bookingCounter = 0;
+    private final ConflictDetector detector;
 
-    public ResourceSelectionView(Connection connection, int proposalId, LocalDate eventDate, Runnable onComplete) {
-        this.connection = connection;
-        this.proposalId = proposalId;
-        this.eventDate = eventDate;
-        this.onComplete = onComplete;
+    private static final String C_PRIMARY   = "#1C3461";
+    private static final String C_SURFACE   = "#FFFFFF";
+    private static final String C_BG        = "#F4F6FB";
+    private static final String C_SUCCESS   = "#1D9E5C";
+    private static final String C_DANGER    = "#D93025";
+    private static final String C_WARNING   = "#E07B2A";
+    private static final String C_BORDER    = "#E2E8F5";
+    private static final String C_MUTED     = "#6B7A99";
+
+    private static final Map<String, Double> MAX_HOURS = Map.of(
+            "VENUE", 3.0,
+            "LAB", 3.0,
+            "CLASSROOM", 3.0
+    );
+
+    private VBox              summaryBox;
+    private Label             summaryLabel;
+    private FlowPane          resourceCardPane;
+
+    public ResourceSelectionView(Connection connection,
+                                 int proposalId,
+                                 LocalDate eventDate,
+                                 int submittedBy,
+                                 Runnable onComplete) {
+        this.connection  = connection;
+        this.proposalId  = proposalId;
+        this.eventDate   = eventDate;
+        this.submittedBy = submittedBy;
+        this.onComplete  = onComplete;
+        this.detector    = new ConflictDetector(connection);
 
         setSpacing(20);
         setPadding(new Insets(30));
+        setStyle("-fx-background-color: " + C_BG + ";");
         buildUI();
     }
 
@@ -42,324 +68,446 @@ public class ResourceSelectionView extends VBox {
         Label titleLabel = new Label("Select Resources for Event");
         titleLabel.setFont(Font.font("Georgia", FontWeight.BOLD, 20));
 
-        FlowPane resourcePane = new FlowPane(15, 15);
-        resourcePane.setPadding(new Insets(20));
+        Label subLabel = new Label("Date: " + eventDate + "  ·  Click a resource card to book a time slot.");
+        subLabel.setFont(Font.font("Segoe UI", 13));
+        subLabel.setTextFill(Color.web(C_MUTED));
 
-        // Load resources as clickable cards
-        String query = "SELECT * FROM resources WHERE status = 'AVAILABLE' ORDER BY resource_type, resource_name";
-        try (Statement stmt = connection.createStatement()) {
-            ResultSet rs = stmt.executeQuery(query);
-            while (rs.next()) {
-                ResourceCard card = new ResourceCard(
-                        rs.getInt("resource_id"),
-                        rs.getString("resource_name"),
-                        rs.getString("resource_type"),
-                        rs.getString("location")
-                );
-                card.setOnMouseClicked(e -> showTimeSlotDialog(card));
-                resourcePane.getChildren().add(card);
-            }
-        } catch (SQLException e) { e.printStackTrace(); }
-
-        // Selected resources summary
-        summaryBox = new VBox(10);
-        summaryBox.setPadding(new Insets(15));
-        summaryBox.setStyle("-fx-background-color: " + C_SURFACE + "; -fx-background-radius: 8px;");
+        resourceCardPane = new FlowPane(15, 15);
+        resourceCardPane.setPadding(new Insets(10, 0, 10, 0));
+        loadResourceCards();
 
         summaryLabel = new Label("Selected Resources");
         summaryLabel.setFont(Font.font("Segoe UI", FontWeight.BOLD, 14));
-        summaryBox.getChildren().add(summaryLabel);
 
-        // Initialize empty state
-        Label emptyLabel = new Label("No resources selected yet.");
-        emptyLabel.setFont(Font.font("Segoe UI", 12));
-        emptyLabel.setTextFill(Color.GRAY);
-        summaryBox.getChildren().add(emptyLabel);
+        summaryBox = new VBox(8);
+        summaryBox.setPadding(new Insets(15));
+        summaryBox.setStyle(
+                "-fx-background-color: " + C_SURFACE +
+                        "; -fx-background-radius: 8px" +
+                        "; -fx-border-color: " + C_BORDER +
+                        "; -fx-border-radius: 8px;");
+        summaryBox.getChildren().add(summaryLabel);
+        renderEmptySummary();
 
         Button confirmBtn = new Button("Confirm All Bookings");
-        confirmBtn.setStyle("-fx-background-color: " + C_PRIMARY + "; -fx-text-fill: white; -fx-padding: 12px 30px; -fx-background-radius: 7px; -fx-cursor: hand;");
-        confirmBtn.setOnAction(e -> {
-            if (selectedResources.isEmpty()) {
-                Alert alert = new Alert(Alert.AlertType.WARNING, "Please select at least one resource before confirming.", ButtonType.OK);
-                alert.showAndWait();
-                return;
-            }
-            saveAllBookings();
-            Alert alert = new Alert(Alert.AlertType.INFORMATION, "All resources booked successfully!", ButtonType.OK);
-            alert.showAndWait();
-            onComplete.run();
-        });
+        confirmBtn.setStyle(
+                "-fx-background-color: " + C_PRIMARY +
+                        "; -fx-text-fill: white; -fx-font-size: 13px; -fx-font-weight: bold;" +
+                        " -fx-padding: 12px 30px; -fx-background-radius: 7px; -fx-cursor: hand;");
+        confirmBtn.setOnAction(e -> handleConfirmAll());
 
-        getChildren().addAll(titleLabel, resourcePane, summaryBox, confirmBtn);
+        getChildren().addAll(titleLabel, subLabel, resourceCardPane, summaryBox, confirmBtn);
     }
+
+    private void loadResourceCards() {
+        resourceCardPane.getChildren().clear();
+        String sql =
+                "SELECT resource_id, resource_name, resource_type, quantity, location " +
+                        "FROM resources WHERE status <> 'MAINTENANCE' " +
+                        "ORDER BY resource_type, resource_name";
+
+        try (Statement stmt = connection.createStatement();
+             ResultSet rs   = stmt.executeQuery(sql)) {
+
+            while (rs.next()) {
+                int    id       = rs.getInt("resource_id");
+                String name     = rs.getString("resource_name");
+                String type     = rs.getString("resource_type");
+                int    qty      = rs.getInt("quantity");
+                String location = rs.getString("location");
+
+                int available = detector.getAvailableQuantity(
+                        id, eventDate, LocalTime.of(8, 0), LocalTime.of(20, 0));
+                int displayAvail = Math.max(0, Math.min(available, qty));
+
+                ResourceCard card = new ResourceCard(id, name, type, qty, location, displayAvail);
+                card.setOnMouseClicked(ev -> showTimeSlotDialog(card));
+                resourceCardPane.getChildren().add(card);
+            }
+
+        } catch (SQLException e) {
+            e.printStackTrace();
+            showAlert(Alert.AlertType.ERROR, "Failed to load resources: " + e.getMessage());
+        }
+    }
+
     private void showTimeSlotDialog(ResourceCard card) {
-        Dialog<ButtonType> dialog = new Dialog<>();
-        dialog.setTitle("Book: " + card.resourceName);
-        dialog.setHeaderText("Select time slot for " + eventDate);
-
-        GridPane grid = new GridPane();
-        grid.setHgap(10);
-        grid.setVgap(10);
-        grid.setPadding(new Insets(20));
-
-        ComboBox<String> startTimeCombo = new ComboBox<>();
-        ComboBox<String> endTimeCombo = new ComboBox<>();
-
-        // Generate time slots (8 AM to 8 PM, 30-min increments)
         List<String> timeSlots = new ArrayList<>();
         for (int h = 8; h <= 20; h++) {
             for (int m = 0; m < 60; m += 30) {
                 timeSlots.add(String.format("%02d:%02d", h, m));
             }
         }
-        startTimeCombo.getItems().addAll(timeSlots);
-        endTimeCombo.getItems().addAll(timeSlots);
-        startTimeCombo.setValue("08:00");
-        endTimeCombo.setValue("09:00");
 
-        // Load existing bookings
-        List<TimeSlot> bookedSlots = getBookedSlots(card.resourceId, eventDate);
+        List<ConflictDetector.BookedSlot> bookedSlots =
+                detector.getBookedSlots(card.resourceId, eventDate);
 
-        grid.add(new Label("Start Time:"), 0, 0);
-        grid.add(startTimeCombo, 1, 0);
-        grid.add(new Label("End Time:"), 0, 1);
-        grid.add(endTimeCombo, 1, 1);
+        Dialog<ButtonType> dialog = new Dialog<>();
+        dialog.setTitle("Book: " + card.resourceName);
+        dialog.setHeaderText(card.resourceName + " · " + eventDate +
+                "  (capacity: " + card.totalQty + ")");
 
-        // Show booked slots
+        GridPane grid = new GridPane();
+        grid.setHgap(12);
+        grid.setVgap(12);
+        grid.setPadding(new Insets(20));
+
+        ComboBox<String> startCombo = new ComboBox<>();
+        ComboBox<String> endCombo   = new ComboBox<>();
+        startCombo.getItems().addAll(timeSlots);
+        endCombo.getItems().addAll(timeSlots);
+        startCombo.setValue("08:00");
+        endCombo.setValue("09:00");
+        startCombo.setPrefWidth(120);
+        endCombo.setPrefWidth(120);
+
+        Label availLabel = new Label();
+        availLabel.setFont(Font.font("Segoe UI", FontWeight.BOLD, 12));
+        updateAvailabilityLabel(availLabel, card, "08:00", "09:00");
+
+        startCombo.valueProperty().addListener((o, ov, nv) ->
+                updateAvailabilityLabel(availLabel, card, nv, endCombo.getValue()));
+        endCombo.valueProperty().addListener((o, ov, nv) ->
+                updateAvailabilityLabel(availLabel, card, startCombo.getValue(), nv));
+
         TextArea bookedArea = new TextArea();
         bookedArea.setEditable(false);
-        bookedArea.setPrefRowCount(5);
+        bookedArea.setPrefRowCount(6);
+        bookedArea.setWrapText(true);
         if (bookedSlots.isEmpty()) {
-            bookedArea.appendText("No existing bookings for this date.\n");
+            bookedArea.setText("No existing bookings on this date.");
         } else {
-            bookedArea.appendText("Already Booked:\n");
-            for (TimeSlot slot : bookedSlots) {
-                bookedArea.appendText(slot.start + " - " + slot.end + "\n");
+            StringBuilder sb = new StringBuilder("Already booked:\n");
+            for (ConflictDetector.BookedSlot s : bookedSlots) {
+                sb.append("  • ").append(s).append("\n");
             }
+            bookedArea.setText(sb.toString().trim());
         }
-        grid.add(new Label("Existing Bookings:"), 0, 2);
-        grid.add(bookedArea, 1, 2);
 
         Label errorLabel = new Label();
         errorLabel.setTextFill(Color.web(C_DANGER));
         errorLabel.setFont(Font.font("Segoe UI", FontWeight.BOLD, 12));
-        grid.add(errorLabel, 1, 3);
+        errorLabel.setWrapText(true);
+        errorLabel.setMaxWidth(350);
+
+        int row = 0;
+        grid.add(boldLabel("Start Time:"),        0, row);
+        grid.add(startCombo,                       1, row++);
+        grid.add(boldLabel("End Time:"),           0, row);
+        grid.add(endCombo,                         1, row++);
+        grid.add(boldLabel("Live Availability:"),  0, row);
+        grid.add(availLabel,                       1, row++);
+        grid.add(boldLabel("Existing Bookings:"),  0, row);
+        grid.add(bookedArea,                       1, row++);
+        grid.add(errorLabel,                       1, row);
 
         dialog.getDialogPane().setContent(grid);
 
-        ButtonType okButtonType = new ButtonType("Book Resource", ButtonBar.ButtonData.OK_DONE);
-        dialog.getDialogPane().getButtonTypes().addAll(okButtonType, ButtonType.CANCEL);
+        ButtonType bookBtnType = new ButtonType("Book Resource", ButtonBar.ButtonData.OK_DONE);
+        dialog.getDialogPane().getButtonTypes().addAll(bookBtnType, ButtonType.CANCEL);
 
-        // Disable OK button until valid input
-        Button okButton = (Button) dialog.getDialogPane().lookupButton(okButtonType);
+        Button bookBtn = (Button) dialog.getDialogPane().lookupButton(bookBtnType);
 
-        // Validate on OK click
-        okButton.addEventFilter(javafx.event.ActionEvent.ACTION, event -> {
-            String startStr = startTimeCombo.getValue();
-            String endStr = endTimeCombo.getValue();
+        bookBtn.addEventFilter(javafx.event.ActionEvent.ACTION, event -> {
+            String startStr = startCombo.getValue();
+            String endStr   = endCombo.getValue();
 
             if (startStr == null || endStr == null) {
                 errorLabel.setText("Please select both start and end times.");
-                event.consume();  // PREVENTS DIALOG FROM CLOSING
+                event.consume();
                 return;
             }
 
             LocalTime start = LocalTime.parse(startStr);
-            LocalTime end = LocalTime.parse(endStr);
+            LocalTime end   = LocalTime.parse(endStr);
 
-            // Validation: End after start
             if (!end.isAfter(start)) {
                 errorLabel.setText("End time must be after start time.");
                 event.consume();
                 return;
             }
 
-            // Validation: Max 3 hours
-            long hours = java.time.Duration.between(start, end).toHours();
-            long minutes = java.time.Duration.between(start, end).toMinutes() % 60;
-            if (hours > 3 || (hours == 3 && minutes > 0)) {
+            long totalMinutes = java.time.Duration.between(start, end).toMinutes();
+            if (totalMinutes > 180) {
                 errorLabel.setText("Maximum booking duration is 3 hours.");
                 event.consume();
                 return;
             }
 
-            // Validation: No overlap
-            if (hasOverlap(card.resourceId, eventDate, start, end)) {
-                errorLabel.setText("❌ Time slot conflicts with existing booking! Choose another time.");
-                event.consume();
-                return;
-            }
+            // Daily hour limit check
+            Double maxHours = MAX_HOURS.get(card.resourceType);
+            if (maxHours != null) {
+                double alreadyBooked = detector.getTotalBookedHours(proposalId, card.resourceId, eventDate);
+                double newDuration = java.time.Duration.between(start, end).toMinutes() / 60.0;
 
-            // If we get here, validation passed
-            errorLabel.setText("");
-        });
-
-        dialog.showAndWait().ifPresent(response -> {
-            if (response == okButtonType) {
-                String startStr = startTimeCombo.getValue();
-                String endStr = endTimeCombo.getValue();
-                LocalTime start = LocalTime.parse(startStr);
-                LocalTime end = LocalTime.parse(endStr);
-
-                // Store selection
-                selectedResources.put(card.resourceId, new ResourceBooking(card, start, end));
-
-                // Update summary
-                updateSummaryBox();
-
-                Alert alert = new Alert(Alert.AlertType.INFORMATION);
-                alert.setTitle("Resource Booked");
-                alert.setHeaderText(null);
-                alert.setContentText(card.resourceName + " booked for " + start + " - " + end);
-                alert.showAndWait();
-            }
-        });
-
-
-        dialog.showAndWait().ifPresent(response -> {
-            if (response == okButtonType) {
-                String startStr = startTimeCombo.getValue();
-                String endStr = endTimeCombo.getValue();
-                LocalTime start = LocalTime.parse(startStr);
-                LocalTime end = LocalTime.parse(endStr);
-
-                // Check if this resource is already selected
-                if (selectedResources.containsKey(card.resourceId)) {
-                    Alert alert = new Alert(Alert.AlertType.WARNING,
-                            card.resourceName + " is already booked. Remove it first or choose a different resource.");
-                    alert.showAndWait();
+                if ((alreadyBooked + newDuration) > maxHours) {
+                    errorLabel.setText(
+                            String.format("⚠ %s daily limit exceeded for %s! Already: %.1fh, adding: %.1fh (max: %.0fh/day)",
+                                    card.resourceName, eventDate, alreadyBooked, newDuration, maxHours));
+                    event.consume();
                     return;
                 }
+            }
 
-                // Store selection
-                selectedResources.put(card.resourceId, new ResourceBooking(card, start, end));
-                updateSummaryBox();
-
-                Alert alert = new Alert(Alert.AlertType.INFORMATION);
-                alert.setTitle("Resource Booked");
-                alert.setHeaderText(null);
-                alert.setContentText(card.resourceName + " booked for " + start + " - " + end);
-                alert.showAndWait();
+            ConflictDetector.ConflictResult cr =
+                    detector.checkConflict(card.resourceId, card.resourceName, eventDate, start, end);
+            if (!cr.available) {
+                errorLabel.setText(cr.message);
+                event.consume();
             }
         });
+
+        dialog.showAndWait().ifPresent(response -> {
+            if (response != bookBtnType) return;
+
+            String startStr = startCombo.getValue();
+            String endStr   = endCombo.getValue();
+            LocalTime start = LocalTime.parse(startStr);
+            LocalTime end   = LocalTime.parse(endStr);
+
+            bookingCounter++;
+            selectedResources.add(new ResourceBooking(card, start, end, bookingCounter));
+            updateSummaryBox();
+
+            showAlert(Alert.AlertType.INFORMATION,
+                    "✅ " + card.resourceName + " queued for " + start + "–" + end +
+                            "\nClick 'Confirm All Bookings' when done.");
+        });
     }
-    private VBox summaryBox;  // Add this at the top with other fields
-    private Label summaryLabel;  // Add this at the top
+
+    private void handleConfirmAll() {
+        if (selectedResources.isEmpty()) {
+            showAlert(Alert.AlertType.WARNING, "Please select at least one resource before confirming.");
+            return;
+        }
+
+        List<ConflictDetector.ResourceBookingEntry> entries = new ArrayList<>();
+        for (ResourceBooking rb : selectedResources) {
+            entries.add(new ConflictDetector.ResourceBookingEntry(
+                    rb.card.resourceId, rb.card.resourceName, eventDate, rb.start, rb.end));
+        }
+
+        ConflictDetector.BatchConflictResult batchResult = detector.checkBatch(entries);
+
+        if (!batchResult.allClear) {
+            showAlert(Alert.AlertType.ERROR,
+                    "⚠ Conflict detected for: " + batchResult.failedResourceName +
+                            "\n\n" + batchResult.message +
+                            "\n\nNo bookings were saved. Please adjust your selection.");
+            return;
+        }
+
+        StringBuilder summary = new StringBuilder("You are about to confirm the following bookings:\n\n");
+        for (ResourceBooking rb : selectedResources) {
+            summary.append("  • ").append(rb.card.resourceName)
+                    .append("  ").append(rb.start).append("–").append(rb.end);
+            Double maxHrs = MAX_HOURS.get(rb.card.resourceType);
+            if (maxHrs != null) {
+                double already = detector.getTotalBookedHours(proposalId, rb.card.resourceId, eventDate);
+                double thisDuration = java.time.Duration.between(rb.start, rb.end).toMinutes() / 60.0;
+                summary.append(" (day total: ").append(String.format("%.1f", already + thisDuration))
+                        .append("/").append(String.format("%.0f", maxHrs)).append("h)");
+            }
+            summary.append("\n");
+        }
+        summary.append("\nProceed?");
+
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION, summary.toString(), ButtonType.YES, ButtonType.NO);
+        confirm.setTitle("Confirm Bookings");
+        confirm.setHeaderText(null);
+        Optional<ButtonType> choice = confirm.showAndWait();
+        if (choice.isEmpty() || choice.get() != ButtonType.YES) return;
+
+        saveAllBookingsTransactional();
+    }
+
+    private void saveAllBookingsTransactional() {
+        boolean originalAutoCommit = true;
+        try {
+            originalAutoCommit = connection.getAutoCommit();
+            connection.setAutoCommit(false);
+
+            for (ResourceBooking rb : selectedResources) {
+                ConflictDetector.SpInsertResult result =
+                        detector.insertViaStoredProcedure(
+                                rb.card.resourceId, proposalId, eventDate,
+                                rb.start, rb.end, "CONFIRMED", submittedBy);
+
+                if (result.code != 0) {
+                    connection.rollback();
+                    showAlert(Alert.AlertType.ERROR,
+                            "❌ Booking failed for: " + rb.card.resourceName +
+                                    "\n" + result.message +
+                                    "\n\nAll bookings have been cancelled. Please try again.");
+                    return;
+                }
+            }
+
+            connection.commit();
+            showAlert(Alert.AlertType.INFORMATION,
+                    "✅ All " + selectedResources.size() + " resource(s) booked successfully!");
+            onComplete.run();
+
+        } catch (SQLException e) {
+            try { connection.rollback(); } catch (SQLException ignored) {}
+            showAlert(Alert.AlertType.ERROR,
+                    "Database error during booking:\n" + e.getMessage() +
+                            "\n\nAll changes have been rolled back.");
+            e.printStackTrace();
+        } finally {
+            try { connection.setAutoCommit(originalAutoCommit); } catch (SQLException ignored) {}
+        }
+    }
 
     private void updateSummaryBox() {
         summaryBox.getChildren().clear();
         summaryBox.getChildren().add(summaryLabel);
-
         if (selectedResources.isEmpty()) {
-            Label emptyLabel = new Label("No resources selected yet.");
-            emptyLabel.setFont(Font.font("Segoe UI", 12));
-            emptyLabel.setTextFill(Color.GRAY);
-            summaryBox.getChildren().add(emptyLabel);
+            renderEmptySummary();
         } else {
-            for (Map.Entry<Integer, ResourceBooking> entry : selectedResources.entrySet()) {
-                ResourceBooking rb = entry.getValue();
-
+            for (ResourceBooking rb : selectedResources) {
                 HBox row = new HBox(10);
-                row.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
+                row.setAlignment(Pos.CENTER_LEFT);
 
-                Label itemLabel = new Label("✅ " + rb.card.resourceName + " · " + rb.start + " - " + rb.end);
-                itemLabel.setFont(Font.font("Segoe UI", 13));
+                Label item = new Label(
+                        "✅  " + rb.card.resourceName + "   " + rb.start + " – " + rb.end);
+                item.setFont(Font.font("Segoe UI", 13));
 
                 Button removeBtn = new Button("✕");
-                removeBtn.setStyle("-fx-background-color: transparent; -fx-text-fill: #D93025; -fx-font-size: 11px; -fx-cursor: hand; -fx-padding: 2px 6px;");
+                removeBtn.setStyle(
+                        "-fx-background-color: transparent; " +
+                                "-fx-text-fill: " + C_DANGER + "; " +
+                                "-fx-font-size: 11px; -fx-cursor: hand; -fx-padding: 2px 6px;");
+                final int bookingId = rb.id;
                 removeBtn.setOnAction(e -> {
-                    selectedResources.remove(entry.getKey());
+                    selectedResources.removeIf(b -> b.id == bookingId);
                     updateSummaryBox();
                 });
 
-                row.getChildren().addAll(itemLabel, removeBtn);
+                row.getChildren().addAll(item, removeBtn);
                 summaryBox.getChildren().add(row);
             }
         }
     }
-    private List<TimeSlot> getBookedSlots(int resourceId, LocalDate date) {
-        List<TimeSlot> slots = new ArrayList<>();
-        String query = "SELECT start_time, end_time FROM resource_bookings WHERE resource_id = ? AND booking_date = ? AND status = 'CONFIRMED'";
-        try (PreparedStatement stmt = connection.prepareStatement(query)) {
-            stmt.setInt(1, resourceId);
-            stmt.setDate(2, java.sql.Date.valueOf(date));
-            ResultSet rs = stmt.executeQuery();
-            while (rs.next()) {
-                Time t1 = rs.getTime("start_time");
-                Time t2 = rs.getTime("end_time");
-                slots.add(new TimeSlot(t1.toLocalTime(), t2.toLocalTime()));
+
+    private void renderEmptySummary() {
+        Label empty = new Label("No resources selected yet.");
+        empty.setFont(Font.font("Segoe UI", 12));
+        empty.setTextFill(Color.GRAY);
+        summaryBox.getChildren().add(empty);
+    }
+
+    private void updateAvailabilityLabel(Label label, ResourceCard card, String startStr, String endStr) {
+        if (startStr == null || endStr == null) return;
+        try {
+            LocalTime s = LocalTime.parse(startStr);
+            LocalTime e = LocalTime.parse(endStr);
+            if (!e.isAfter(s)) {
+                label.setText("— (invalid range)");
+                label.setTextFill(Color.web(C_MUTED));
+                return;
             }
-        } catch (SQLException e) { e.printStackTrace(); }
-        return slots;
-    }
+            int avail = detector.getAvailableQuantity(card.resourceId, eventDate, s, e);
+            avail = Math.max(0, avail);
 
-    private boolean hasOverlap(int resourceId, LocalDate date, LocalTime start, LocalTime end) {
-        String query = "SELECT COUNT(*) FROM resource_bookings WHERE resource_id = ? AND booking_date = ? AND status = 'CONFIRMED' " +
-                "AND ((start_time < ? AND end_time > ?) OR (start_time < ? AND end_time > ?) OR (start_time >= ? AND end_time <= ?))";
-        try (PreparedStatement stmt = connection.prepareStatement(query)) {
-            stmt.setInt(1, resourceId);
-            stmt.setDate(2, java.sql.Date.valueOf(date));
-            stmt.setTime(3, java.sql.Time.valueOf(end));
-            stmt.setTime(4, java.sql.Time.valueOf(start));
-            stmt.setTime(5, java.sql.Time.valueOf(end));
-            stmt.setTime(6, java.sql.Time.valueOf(start));
-            stmt.setTime(7, java.sql.Time.valueOf(start));
-            stmt.setTime(8, java.sql.Time.valueOf(end));
-            ResultSet rs = stmt.executeQuery();
-            if (rs.next()) return rs.getInt(1) > 0;
-        } catch (SQLException e) { e.printStackTrace(); }
-        return false;
-    }
-
-    private void saveAllBookings() {
-        String query = "INSERT INTO resource_bookings (resource_id, proposal_id, booking_date, start_time, end_time) VALUES (?, ?, ?, ?, ?)";
-        try (PreparedStatement stmt = connection.prepareStatement(query)) {
-            for (ResourceBooking rb : selectedResources.values()) {
-                stmt.setInt(1, rb.card.resourceId);
-                stmt.setInt(2, proposalId);
-                stmt.setDate(3, java.sql.Date.valueOf(eventDate));
-                stmt.setTime(4, java.sql.Time.valueOf(rb.start));
-                stmt.setTime(5, java.sql.Time.valueOf(rb.end));
-                stmt.executeUpdate();
+            if (avail == 0) {
+                label.setText("⛔  Fully booked for this slot");
+                label.setTextFill(Color.web(C_DANGER));
+            } else if (avail <= card.totalQty / 2) {
+                label.setText("⚠  " + avail + " of " + card.totalQty + " available");
+                label.setTextFill(Color.web(C_WARNING));
+            } else {
+                label.setText("✅  " + avail + " of " + card.totalQty + " available");
+                label.setTextFill(Color.web(C_SUCCESS));
             }
-        } catch (SQLException e) { e.printStackTrace(); }
-    }
-
-    private void showToast(String msg, ToastType type) { /* Same as Main */ }
-
-    // Inner classes
-    private class ResourceCard extends VBox {
-        int resourceId;
-        String resourceName;
-        ResourceCard(int id, String name, String type, String location) {
-            this.resourceId = id;
-            this.resourceName = name;
-            setSpacing(5);
-            setPadding(new Insets(15));
-            setStyle("-fx-background-color: " + C_SURFACE + "; -fx-background-radius: 10px; -fx-border-color: #E2E8F5; -fx-border-radius: 10px; -fx-cursor: hand;");
-            setEffect(new DropShadow(8, 0, 2, Color.web("#000000", 0.05)));
-            setOnMouseEntered(e -> setStyle(getStyle() + "-fx-background-color: #EBF2FF;"));
-            setOnMouseExited(e -> setStyle(getStyle().replace("-fx-background-color: #EBF2FF;", "-fx-background-color: " + C_SURFACE + ";")));
-
-            Label nameLabel = new Label(name);
-            nameLabel.setFont(Font.font("Segoe UI", FontWeight.BOLD, 14));
-            Label typeLabel = new Label(type + " · " + location);
-            typeLabel.setFont(Font.font("Segoe UI", 11));
-            typeLabel.setTextFill(Color.GRAY);
-            getChildren().addAll(nameLabel, typeLabel);
+        } catch (Exception ex) {
+            label.setText("—");
+            label.setTextFill(Color.web(C_MUTED));
         }
     }
 
-    private class ResourceBooking {
-        ResourceCard card;
-        LocalTime start, end;
-        ResourceBooking(ResourceCard c, LocalTime s, LocalTime e) { card = c; start = s; end = e; }
+    private Label boldLabel(String text) {
+        Label l = new Label(text);
+        l.setFont(Font.font("Segoe UI", FontWeight.BOLD, 12));
+        l.setTextFill(Color.web(C_MUTED));
+        return l;
     }
 
-    private class TimeSlot {
-        LocalTime start, end;
-        TimeSlot(LocalTime s, LocalTime e) { start = s; end = e; }
+    private void showAlert(Alert.AlertType type, String message) {
+        Platform.runLater(() -> {
+            Alert a = new Alert(type, message, ButtonType.OK);
+            a.setHeaderText(null);
+            a.showAndWait();
+        });
     }
 
-    enum ToastType { SUCCESS, WARNING, ERROR }
+    // ── Inner classes ──────────────────────────────────────
+
+    private class ResourceCard extends VBox {
+        final int    resourceId;
+        final String resourceName;
+        final String resourceType;
+        final int    totalQty;
+
+        ResourceCard(int id, String name, String type, int qty, String location, int availableNow) {
+            this.resourceId   = id;
+            this.resourceName = name;
+            this.resourceType = type;
+            this.totalQty     = qty;
+
+            setSpacing(6);
+            setPadding(new Insets(15));
+            setPrefWidth(180);
+            setStyle(cardStyle(false));
+            setEffect(new DropShadow(8, 0, 2, Color.web("#000000", 0.05)));
+
+            setOnMouseEntered(e -> setStyle(cardStyle(true)));
+            setOnMouseExited(e  -> setStyle(cardStyle(false)));
+
+            Label nameLabel = new Label(name);
+            nameLabel.setFont(Font.font("Segoe UI", FontWeight.BOLD, 13));
+            nameLabel.setWrapText(true);
+
+            Label metaLabel = new Label(type + (location != null ? "  ·  " + location : ""));
+            metaLabel.setFont(Font.font("Segoe UI", 11));
+            metaLabel.setTextFill(Color.GRAY);
+            metaLabel.setWrapText(true);
+
+            String badgeText  = availableNow + " of " + qty + " avail.";
+            String badgeColor = availableNow == 0 ? C_DANGER :
+                    availableNow <= qty / 2 ? C_WARNING : C_SUCCESS;
+            Label badge = new Label(badgeText);
+            badge.setFont(Font.font("Segoe UI", FontWeight.BOLD, 11));
+            badge.setTextFill(Color.web(badgeColor));
+            badge.setStyle(
+                    "-fx-background-color: " + badgeColor + "22;" +
+                            "-fx-background-radius: 4px;" +
+                            "-fx-padding: 2px 7px;");
+
+            getChildren().addAll(nameLabel, metaLabel, badge);
+        }
+
+        private String cardStyle(boolean hovered) {
+            String bg = hovered ? "#EBF2FF" : C_SURFACE;
+            return "-fx-background-color: " + bg + ";" +
+                    "-fx-background-radius: 10px;" +
+                    "-fx-border-color: " + C_BORDER + ";" +
+                    "-fx-border-radius: 10px;" +
+                    "-fx-cursor: hand;";
+        }
+    }
+
+    private static class ResourceBooking {
+        final ResourceCard card;
+        final LocalTime    start;
+        final LocalTime    end;
+        final int          id;
+
+        ResourceBooking(ResourceCard c, LocalTime s, LocalTime e, int id) {
+            this.card  = c;
+            this.start = s;
+            this.end   = e;
+            this.id    = id;
+        }
+    }
 }

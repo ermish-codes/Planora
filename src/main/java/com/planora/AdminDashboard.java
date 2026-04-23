@@ -1,5 +1,6 @@
 package com.planora;
 
+import javafx.beans.property.SimpleStringProperty;
 import javafx.geometry.Insets;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
@@ -7,7 +8,6 @@ import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 import javafx.scene.paint.Color;
 import javafx.scene.effect.DropShadow;
-import javafx.beans.property.SimpleStringProperty;
 import java.sql.*;
 
 public class AdminDashboard extends VBox {
@@ -16,7 +16,6 @@ public class AdminDashboard extends VBox {
     private final Main.User currentUser;
     private final Connection connection;
 
-    // Design tokens (same as Main)
     private static final String C_PRIMARY = "#1C3461";
     private static final String C_ACCENT = "#3B7DD8";
     private static final String C_BG = "#F4F6FB";
@@ -25,7 +24,11 @@ public class AdminDashboard extends VBox {
     private static final String C_TEXT_MUTED = "#6B7A99";
     private static final String C_SUCCESS = "#1D9E5C";
     private static final String C_WARNING = "#E07B2A";
+    private static final String C_DANGER = "#D93025";
     private static final String C_BORDER = "#E2E8F5";
+
+    private TableView<Main.Society> societyTable;
+    private ToggleGroup filterGroup;
 
     public AdminDashboard(Main mainApp, Main.User user, Connection connection) {
         this.mainApp = mainApp;
@@ -40,6 +43,8 @@ public class AdminDashboard extends VBox {
     }
 
     private void buildUI() {
+        getChildren().clear();
+
         // Welcome Card
         VBox greetCard = new VBox(6);
         greetCard.setStyle(surfaceCardStyle());
@@ -56,149 +61,319 @@ public class AdminDashboard extends VBox {
 
         greetCard.getChildren().addAll(welcomeLabel, roleLabel);
 
-        // Quick Actions Card
-        VBox actionsCard = new VBox(16);
-        actionsCard.setStyle(surfaceCardStyle());
-        actionsCard.setPadding(new Insets(24, 28, 24, 28));
-        actionsCard.setEffect(cardShadow());
+        // Filter Tabs
+        HBox filterBar = new HBox(8);
+        filterBar.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
 
-        Label actionsLabel = sectionHeading("Quick Actions");
+        filterGroup = new ToggleGroup();
 
-        HBox buttonRow = new HBox(12);
+        ToggleButton pendingBtn = createFilterTab("Pending");
+        ToggleButton activeBtn = createFilterTab("Active");
+        ToggleButton inactiveBtn = createFilterTab("Inactive");
+        ToggleButton allBtn = createFilterTab("All");
 
-        Button manageSocietiesBtn = new Button("📋 Manage Societies");
-        manageSocietiesBtn.setStyle(primaryButtonStyle());
-        manageSocietiesBtn.setOnAction(e -> showSocietyManagement());
+        pendingBtn.setSelected(true); // Default view
 
-        Button viewProposalsBtn = new Button("📄 View All Proposals");
-        viewProposalsBtn.setStyle(outlineButtonStyle());
+        filterBar.getChildren().addAll(pendingBtn, activeBtn, inactiveBtn, allBtn);
 
-        Button configureRulesBtn = new Button("⚙️ Configure Rules");
-        configureRulesBtn.setStyle(outlineButtonStyle());
+        // Listen for filter changes
+        filterGroup.selectedToggleProperty().addListener((obs, old, newVal) -> {
+            if (newVal != null) {
+                String filter = ((ToggleButton) newVal).getText();
+                loadSocieties(filter.equals("All") ? null : filter.toUpperCase());
+            }
+        });
 
-        buttonRow.getChildren().addAll(manageSocietiesBtn, viewProposalsBtn, configureRulesBtn);
-        actionsCard.getChildren().addAll(actionsLabel, buttonRow);
-
-        // Pending Societies Card
+        // Society Table Card
         VBox tableCard = new VBox(16);
         tableCard.setStyle(surfaceCardStyle());
         tableCard.setPadding(new Insets(24, 28, 24, 28));
         tableCard.setEffect(cardShadow());
 
-        Label pendingLabel = sectionHeading("Pending Society Registrations");
+        Label tableLabel = new Label("Society Registrations");
+        tableLabel.setFont(Font.font("Georgia", FontWeight.BOLD, 17));
+        tableLabel.setTextFill(Color.web(C_TEXT));
 
-        TableView<Main.Society> pendingTable = createPendingSocietiesTable();
-        loadPendingSocieties(pendingTable);
+        societyTable = createSocietyTable();
+        loadSocieties("PENDING");
 
-        tableCard.getChildren().addAll(pendingLabel, pendingTable);
-
-        getChildren().addAll(greetCard, actionsCard, tableCard);
+        tableCard.getChildren().addAll(tableLabel, societyTable);
+        getChildren().addAll(greetCard, filterBar, tableCard);
     }
 
-    private void showSocietyManagement() {
-        SocietyManagementView view = new SocietyManagementView(connection, this::onSocietyRegistered);
-        getChildren().clear();
-        getChildren().add(view);
+    private ToggleButton createFilterTab(String text) {
+        ToggleButton btn = new ToggleButton(text);
+        btn.setToggleGroup(filterGroup);
+        btn.setStyle("""
+            -fx-background-color: transparent;
+            -fx-text-fill: #6B7A99;
+            -fx-font-size: 13px;
+            -fx-font-weight: bold;
+            -fx-padding: 8px 20px;
+            -fx-background-radius: 6px;
+            -fx-border-color: #E2E8F5;
+            -fx-border-radius: 6px;
+            -fx-cursor: hand;
+        """);
+        btn.selectedProperty().addListener((obs, old, selected) -> {
+            if (selected) {
+                btn.setStyle("""
+                    -fx-background-color: #1C3461;
+                    -fx-text-fill: white;
+                    -fx-font-size: 13px;
+                    -fx-font-weight: bold;
+                    -fx-padding: 8px 20px;
+                    -fx-background-radius: 6px;
+                    -fx-cursor: hand;
+                """);
+            } else {
+                btn.setStyle("""
+                    -fx-background-color: transparent;
+                    -fx-text-fill: #6B7A99;
+                    -fx-font-size: 13px;
+                    -fx-font-weight: bold;
+                    -fx-padding: 8px 20px;
+                    -fx-background-radius: 6px;
+                    -fx-border-color: #E2E8F5;
+                    -fx-border-radius: 6px;
+                    -fx-cursor: hand;
+                """);
+            }
+        });
+        return btn;
     }
 
-    private void onSocietyRegistered() {
-        getChildren().clear();
-        buildUI();
-    }
-
-    private TableView<Main.Society> createPendingSocietiesTable() {
+    private TableView<Main.Society> createSocietyTable() {
         TableView<Main.Society> table = new TableView<>();
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
-        table.setPrefHeight(300);
+        table.setPrefHeight(400);
 
         TableColumn<Main.Society, String> nameCol = new TableColumn<>("Society Name");
         nameCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().name));
 
         TableColumn<Main.Society, String> descCol = new TableColumn<>("Description");
-        descCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().description));
+        descCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().description != null ? d.getValue().description : "—"));
+
+        TableColumn<Main.Society, String> presidentCol = new TableColumn<>("President");
+        presidentCol.setCellValueFactory(d -> new SimpleStringProperty(
+                d.getValue().presidentName != null ? d.getValue().presidentName : "Not assigned"));
+
+        TableColumn<Main.Society, String> mentorCol = new TableColumn<>("Mentor");
+        mentorCol.setCellValueFactory(d -> new SimpleStringProperty(
+                d.getValue().mentorName != null ? d.getValue().mentorName : "Not assigned"));
 
         TableColumn<Main.Society, String> statusCol = new TableColumn<>("Status");
         statusCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().status));
-
-        TableColumn<Main.Society, Void> actionCol = new TableColumn<>("Action");
-        actionCol.setCellFactory(col -> new TableCell<>() {
-            private final Button btn = new Button("Register");
-            {
-                btn.setStyle("-fx-background-color: " + C_SUCCESS + "; -fx-text-fill: white; -fx-font-size: 12px; -fx-padding: 5px 14px; -fx-background-radius: 6px;");
-                btn.setOnAction(e -> {
-                    Main.Society s = getTableView().getItems().get(getIndex());
-                    showRegistrationDialog(s);
-                });
-            }
+        statusCol.setCellFactory(col -> new TableCell<>() {
             @Override
-            protected void updateItem(Void item, boolean empty) {
+            protected void updateItem(String item, boolean empty) {
                 super.updateItem(item, empty);
-                setGraphic(empty ? null : btn);
+                if (empty || item == null) { setGraphic(null); setText(null); return; }
+                Label badge = statusBadge(item);
+                setGraphic(badge);
+                setText(null);
             }
         });
 
-        table.getColumns().addAll(nameCol, descCol, statusCol, actionCol);
+        TableColumn<Main.Society, Void> actionCol = new TableColumn<>("Action");
+        actionCol.setCellFactory(col -> new TableCell<>() {
+            private final HBox box = new HBox(8);
+            private final Button activateBtn = new Button("Activate");
+            private final Button deactivateBtn = new Button("Deactivate");
+
+            {
+                activateBtn.setStyle("-fx-background-color: " + C_SUCCESS + "; -fx-text-fill: white; -fx-font-size: 11px; -fx-padding: 4px 12px; -fx-background-radius: 4px; -fx-cursor: hand;");
+                deactivateBtn.setStyle("-fx-background-color: " + C_DANGER + "; -fx-text-fill: white; -fx-font-size: 11px; -fx-padding: 4px 12px; -fx-background-radius: 4px; -fx-cursor: hand;");
+
+                activateBtn.setOnAction(e -> {
+                    Main.Society s = getTableView().getItems().get(getIndex());
+                    activateSociety(s);
+                });
+
+                deactivateBtn.setOnAction(e -> {
+                    Main.Society s = getTableView().getItems().get(getIndex());
+                    confirmDeactivate(s);
+                });
+            }
+
+            @Override
+            protected void updateItem(Void item, boolean empty) {
+                super.updateItem(item, empty);
+                if (empty) {
+                    setGraphic(null);
+                    return;
+                }
+                Main.Society s = getTableView().getItems().get(getIndex());
+                box.getChildren().clear();
+                if ("PENDING".equals(s.status)) {
+                    box.getChildren().add(activateBtn);
+                } else if ("ACTIVE".equals(s.status)) {
+                    box.getChildren().add(deactivateBtn);
+                }
+                setGraphic(box);
+            }
+        });
+
+        table.getColumns().addAll(nameCol, descCol, presidentCol, mentorCol, statusCol, actionCol);
         return table;
     }
 
-    private void loadPendingSocieties(TableView<Main.Society> table) {
-        String query = "SELECT * FROM societies WHERE status = 'PENDING'";
-        try (Statement stmt = connection.createStatement()) {
-            ResultSet rs = stmt.executeQuery(query);
+    private void loadSocieties(String statusFilter) {
+        societyTable.getItems().clear();
+        String query = """
+            SELECT s.society_id, s.society_name, s.description, s.status,
+                   up.full_name as president_name,
+                   um.full_name as mentor_name
+            FROM societies s
+            LEFT JOIN users up ON s.president_id = up.user_id
+            LEFT JOIN users um ON s.mentor_id = um.user_id
+        """;
+
+        if (statusFilter != null) {
+            query += " WHERE s.status = ?";
+        }
+        query += " ORDER BY s.created_at DESC";
+
+        try (PreparedStatement stmt = connection.prepareStatement(query)) {
+            if (statusFilter != null) stmt.setString(1, statusFilter);
+            ResultSet rs = stmt.executeQuery();
             while (rs.next()) {
                 Main.Society s = new Main.Society();
                 s.id = rs.getInt("society_id");
                 s.name = rs.getString("society_name");
                 s.description = rs.getString("description");
                 s.status = rs.getString("status");
-                table.getItems().add(s);
+                s.presidentName = rs.getString("president_name");
+                s.mentorName = rs.getString("mentor_name");
+                societyTable.getItems().add(s);
             }
         } catch (SQLException e) { e.printStackTrace(); }
     }
 
-    private void showRegistrationDialog(Main.Society society) {
-        // Add this check at the beginning
-        if (societyHasLeadership(society.id)) {
-            Alert alert = new Alert(Alert.AlertType.WARNING, "Society already has assigned leadership.", ButtonType.OK);
-            alert.showAndWait();
-            return;
-        }
-        mainApp.showSocietyRegistrationDialog(society);
+    private void activateSociety(Main.Society society) {
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
+                "Activate \"" + society.name + "\"?\n\nCredentials will be generated for President and Mentor.",
+                ButtonType.YES, ButtonType.NO);
+        confirm.setTitle("Confirm Activation");
+        confirm.setHeaderText(null);
+
+        confirm.showAndWait().ifPresent(response -> {
+            if (response == ButtonType.YES) {
+                String query = "UPDATE societies SET status = 'ACTIVE' WHERE society_id = ?";
+                try (PreparedStatement stmt = connection.prepareStatement(query)) {
+                    stmt.setInt(1, society.id);
+                    stmt.executeUpdate();
+
+                    // Generate credentials
+                    String updatePresident = "UPDATE users SET password = 'president123' WHERE user_id = (SELECT president_id FROM societies WHERE society_id = ?)";
+                    String updateMentor = "UPDATE users SET password = 'mentor123' WHERE user_id = (SELECT mentor_id FROM societies WHERE society_id = ?)";
+
+                    try (PreparedStatement p = connection.prepareStatement(updatePresident)) {
+                        p.setInt(1, society.id); p.executeUpdate();
+                    }
+                    try (PreparedStatement m = connection.prepareStatement(updateMentor)) {
+                        m.setInt(1, society.id); m.executeUpdate();
+                    }
+
+                    // Notify users
+                    notifySocietyUsers(society.id, "Your society \"" + society.name + "\" has been activated. You can now log in to Planora.");
+
+                    // Refresh table
+                    ToggleButton selected = (ToggleButton) filterGroup.getSelectedToggle();
+                    String filter = selected.getText().equals("All") ? null : selected.getText().toUpperCase();
+                    loadSocieties(filter);
+
+                    Alert alert = new Alert(Alert.AlertType.INFORMATION,
+                            society.name + " activated successfully!\n\nCredentials sent to President and Mentor.");
+                    alert.setHeaderText(null);
+                    alert.showAndWait();
+
+                } catch (SQLException e) { e.printStackTrace(); }
+            }
+        });
     }
 
-    private boolean societyHasLeadership(int societyId) {
-        String query = "SELECT president_id, mentor_id FROM societies WHERE society_id = ?";
+    private void confirmDeactivate(Main.Society society) {
+        // Check for active proposals
+        int activeProposals = countActiveProposals(society.id);
+
+        String message = "Deactivate \"" + society.name + "\"?";
+        if (activeProposals > 0) {
+            message += "\n\n⚠ WARNING: This society has " + activeProposals + " active proposal(s).";
+            message += "\nDeactivating will not cancel existing proposals.";
+        }
+        message += "\n\nThe society will no longer be able to submit new proposals.";
+
+        Alert confirm = new Alert(Alert.AlertType.CONFIRMATION, message, ButtonType.YES, ButtonType.NO);
+        confirm.setTitle("Confirm Deactivation");
+        confirm.setHeaderText(null);
+
+        confirm.showAndWait().ifPresent(response -> {
+            if (response == ButtonType.YES) {
+                String query = "UPDATE societies SET status = 'INACTIVE' WHERE society_id = ?";
+                try (PreparedStatement stmt = connection.prepareStatement(query)) {
+                    stmt.setInt(1, society.id);
+                    stmt.executeUpdate();
+
+                    notifySocietyUsers(society.id, "Your society \"" + society.name + "\" has been deactivated.");
+
+                    ToggleButton selected = (ToggleButton) filterGroup.getSelectedToggle();
+                    String filter = selected.getText().equals("All") ? null : selected.getText().toUpperCase();
+                    loadSocieties(filter);
+
+                    Alert alert = new Alert(Alert.AlertType.INFORMATION, society.name + " deactivated successfully.");
+                    alert.setHeaderText(null);
+                    alert.showAndWait();
+
+                } catch (SQLException e) { e.printStackTrace(); }
+            }
+        });
+    }
+
+    private int countActiveProposals(int societyId) {
+        String query = "SELECT COUNT(*) FROM event_proposals WHERE society_id = ? AND status NOT IN ('CANCELLED', 'REJECTED', 'COMPLETED')";
         try (PreparedStatement stmt = connection.prepareStatement(query)) {
             stmt.setInt(1, societyId);
             ResultSet rs = stmt.executeQuery();
-            if (rs.next()) {
-                return rs.getObject("president_id") != null || rs.getObject("mentor_id") != null;
-            }
+            if (rs.next()) return rs.getInt(1);
         } catch (SQLException e) { e.printStackTrace(); }
-        return false;
+        return 0;
     }
 
-    // Styling helpers (same as Main)
+    private void notifySocietyUsers(int societyId, String message) {
+        String query = """
+            INSERT INTO notifications (recipient_id, message)
+            SELECT president_id, ? FROM societies WHERE society_id = ?
+            UNION
+            SELECT mentor_id, ? FROM societies WHERE society_id = ?
+        """;
+        try (PreparedStatement stmt = connection.prepareStatement(query)) {
+            stmt.setString(1, message);
+            stmt.setInt(2, societyId);
+            stmt.setString(3, message);
+            stmt.setInt(4, societyId);
+            stmt.executeUpdate();
+        } catch (SQLException e) { e.printStackTrace(); }
+    }
+
+    private Label statusBadge(String status) {
+        Label badge = new Label(status);
+        badge.setFont(Font.font("Segoe UI", FontWeight.BOLD, 11));
+        String bg = switch (status.toUpperCase()) {
+            case "ACTIVE" -> C_SUCCESS;
+            case "PENDING" -> C_WARNING;
+            case "INACTIVE" -> C_DANGER;
+            default -> C_TEXT_MUTED;
+        };
+        badge.setStyle("-fx-background-color: " + bg + "22; -fx-text-fill: " + bg + "; -fx-background-radius: 20px; -fx-padding: 3px 10px;");
+        return badge;
+    }
+
     private String surfaceCardStyle() {
         return "-fx-background-color: " + C_SURFACE + "; -fx-background-radius: 10px; -fx-border-color: " + C_BORDER + "; -fx-border-radius: 10px;";
     }
 
     private DropShadow cardShadow() {
         return new DropShadow(16, 0, 3, Color.web("#000000", 0.07));
-    }
-
-    private Label sectionHeading(String text) {
-        Label l = new Label(text);
-        l.setFont(Font.font("Georgia", FontWeight.BOLD, 17));
-        l.setTextFill(Color.web(C_TEXT));
-        return l;
-    }
-
-    private String primaryButtonStyle() {
-        return "-fx-background-color: " + C_PRIMARY + "; -fx-text-fill: white; -fx-font-size: 13px; -fx-font-weight: bold; -fx-padding: 10px 24px; -fx-background-radius: 7px;";
-    }
-
-    private String outlineButtonStyle() {
-        return "-fx-background-color: transparent; -fx-text-fill: " + C_PRIMARY + "; -fx-font-size: 13px; -fx-padding: 10px 24px; -fx-border-color: " + C_BORDER + "; -fx-border-radius: 7px; -fx-background-radius: 7px;";
     }
 }

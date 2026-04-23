@@ -563,6 +563,8 @@ public class Main extends Application {
         public String name;
         public String description;
         public String status;
+        public String presidentName;  // ← ADD THIS
+        public String mentorName;
     }
 
     public static void main(String[] args) { launch(); }
