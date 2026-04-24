@@ -59,16 +59,31 @@ public class PresidentDashboard extends VBox {
         submitProposalBtn.setStyle(primaryButtonStyle());
         submitProposalBtn.setOnAction(e -> showSubmitProposal());
 
+        // ========== UC-12: Log Event Expenses Button ==========
+        Button logExpensesBtn = new Button("💰 Log Event Expenses");
+        logExpensesBtn.setStyle(primaryButtonStyle());
+        logExpensesBtn.setOnAction(e -> showExpenseLogging());
+
         Button myProposalsBtn = new Button("📋 My Proposals");
         myProposalsBtn.setStyle(outlineButtonStyle());
 
-        actionsCard.getChildren().addAll(actionsLabel, submitProposalBtn, myProposalsBtn);
+        actionsCard.getChildren().addAll(actionsLabel, submitProposalBtn, logExpensesBtn, myProposalsBtn);
 
         getChildren().addAll(greetCard, actionsCard);
     }
 
     private void showSubmitProposal() {
         SubmitProposalView view = new SubmitProposalView(connection, currentUser, this::onProposalSubmitted);
+        getChildren().clear();
+        getChildren().add(view);
+    }
+
+    // ========== UC-12 Method ==========
+    private void showExpenseLogging() {
+        ExpenseLoggingView view = new ExpenseLoggingView(connection, currentUser, () -> {
+            getChildren().clear();
+            buildUI();
+        });
         getChildren().clear();
         getChildren().add(view);
     }

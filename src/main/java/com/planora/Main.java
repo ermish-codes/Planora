@@ -27,7 +27,7 @@ public class Main extends Application {
 
     // ── Database config ──────────────────────────────────────────────────────
     private static final String DB_URL =
-            "jdbc:sqlserver://localhost:1433;databaseName=Planora;" +
+            "jdbc:sqlserver://localhost:1433;databaseName=Planora1;" +
                     "user=planora_user;password=Planora@1234;encrypt=false";
 
     // ── Design tokens ─────────────────────────────────────────────────────────
