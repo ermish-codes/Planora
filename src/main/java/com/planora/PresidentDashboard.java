@@ -55,21 +55,38 @@ public class PresidentDashboard extends VBox {
 
         Label actionsLabel = sectionHeading("Quick Actions");
 
+// ---------- Row 1 ----------
+        HBox row1 = new HBox(12);
         Button submitProposalBtn = new Button("📝 Submit New Proposal");
         submitProposalBtn.setStyle(primaryButtonStyle());
         submitProposalBtn.setOnAction(e -> showSubmitProposal());
 
-        // ========== UC-12: Log Event Expenses Button ==========
         Button logExpensesBtn = new Button("💰 Log Event Expenses");
         logExpensesBtn.setStyle(primaryButtonStyle());
         logExpensesBtn.setOnAction(e -> showExpenseLogging());
 
+        row1.getChildren().addAll(submitProposalBtn, logExpensesBtn);
+
+// ---------- Row 2 ----------
+        HBox row2 = new HBox(12);
         Button myProposalsBtn = new Button("📋 My Proposals");
         myProposalsBtn.setStyle(outlineButtonStyle());
+        myProposalsBtn.setOnAction(e -> showMyProposals());
 
-        actionsCard.getChildren().addAll(actionsLabel, submitProposalBtn, logExpensesBtn, myProposalsBtn);
+// You can add other buttons to row2 if needed later
+        row2.getChildren().add(myProposalsBtn);
 
+        actionsCard.getChildren().addAll(actionsLabel, row1, row2);
         getChildren().addAll(greetCard, actionsCard);
+    }
+
+    private void showMyProposals() {
+        PresidentProposalsView view = new PresidentProposalsView(connection, currentUser, () -> {
+            getChildren().clear();
+            buildUI();
+        });
+        getChildren().clear();
+        getChildren().add(view);
     }
 
     private void showSubmitProposal() {

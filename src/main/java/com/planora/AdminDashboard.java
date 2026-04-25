@@ -48,6 +48,7 @@ public class AdminDashboard extends VBox {
     private void buildUI() {
         getChildren().clear();
 
+        // --- 1. Greet card (top) ---
         VBox greetCard = new VBox(6);
         greetCard.setStyle(surfaceCardStyle());
         greetCard.setPadding(new Insets(24, 28, 24, 28));
@@ -60,28 +61,66 @@ public class AdminDashboard extends VBox {
         Label roleLabel = new Label("Signed in as Admin");
         roleLabel.setFont(Font.font("Segoe UI", 13));
         roleLabel.setTextFill(Color.web(C_TEXT_MUTED));
-
         greetCard.getChildren().addAll(welcomeLabel, roleLabel);
 
-        HBox filterBar = new HBox(8);
-        filterBar.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
-
+        // --- 2. Grouped filter sections ---
         filterGroup = new ToggleGroup();
 
         ToggleButton pendingBtn = createFilterTab("Pending");
         ToggleButton activeBtn = createFilterTab("Active");
         ToggleButton inactiveBtn = createFilterTab("Inactive");
-        ToggleButton flaggedBtn = createFilterTab("Flagged");
         ToggleButton allBtn = createFilterTab("All");
 
-        pendingBtn.setSelected(true);
-        filterBar.getChildren().addAll(pendingBtn, activeBtn, inactiveBtn, flaggedBtn, allBtn);
+        ToggleButton proposalsBtn = createFilterTab("Proposals");
+        ToggleButton budgetBtn = createFilterTab("Budget");
+        ToggleButton flaggedBtn = createFilterTab("Flagged");
 
+        ToggleButton resourcesBtn = createFilterTab("Resources");
+
+        pendingBtn.setSelected(true);
+
+        VBox filterSections = new VBox(8);
+        filterSections.setPadding(new Insets(10, 0, 10, 0));
+
+        // --- SOCIETY row ---
+        Label societyLabel = new Label("SOCIETY");
+        societyLabel.setFont(Font.font("Segoe UI", FontWeight.BOLD, 11));
+        societyLabel.setTextFill(Color.web(C_TEXT_MUTED));
+        HBox societyRow = new HBox(8);
+        societyRow.getChildren().addAll(pendingBtn, activeBtn, inactiveBtn, allBtn);
+
+        // --- PROPOSAL row ---
+        Label proposalLabel = new Label("PROPOSAL");
+        proposalLabel.setFont(Font.font("Segoe UI", FontWeight.BOLD, 11));
+        proposalLabel.setTextFill(Color.web(C_TEXT_MUTED));
+        HBox proposalRow = new HBox(8);
+        proposalRow.getChildren().addAll(proposalsBtn, budgetBtn, flaggedBtn);
+
+        // --- RESOURCES row ---
+        Label resourceLabel = new Label("RESOURCES");
+        resourceLabel.setFont(Font.font("Segoe UI", FontWeight.BOLD, 11));
+        resourceLabel.setTextFill(Color.web(C_TEXT_MUTED));
+        HBox resourceRow = new HBox(8);
+        resourceRow.getChildren().add(resourcesBtn);
+
+        filterSections.getChildren().addAll(
+                societyLabel, societyRow,
+                proposalLabel, proposalRow,
+                resourceLabel, resourceRow
+        );
+
+        // Listener – same as before
         filterGroup.selectedToggleProperty().addListener((obs, old, newVal) -> {
             if (newVal != null) {
                 String filter = ((ToggleButton) newVal).getText();
                 if ("Flagged".equals(filter)) {
                     showFlaggedView();
+                } else if ("Proposals".equals(filter)) {
+                    showProposalsView();
+                } else if ("Budget".equals(filter)) {
+                    showBudgetView();
+                } else if ("Resources".equals(filter)) {
+                    showResourceView();
                 } else {
                     showSocietyView();
                     loadSocieties(filter.equals("All") ? null : filter.toUpperCase());
@@ -89,6 +128,7 @@ public class AdminDashboard extends VBox {
             }
         });
 
+        // --- 3. Table card (bottom) ---
         tableCard = new VBox(16);
         tableCard.setStyle(surfaceCardStyle());
         tableCard.setPadding(new Insets(24, 28, 24, 28));
@@ -103,23 +143,21 @@ public class AdminDashboard extends VBox {
         loadSocieties("PENDING");
 
         tableCard.getChildren().addAll(tableLabel, societyTable);
-        getChildren().addAll(greetCard, filterBar, tableCard);
+
+        // --- Add everything in the wanted order ---
+        getChildren().addAll(greetCard, filterSections, tableCard);
     }
 
     private void showSocietyView() {
         tableLabel.setText("Society Registrations");
-        tableCard.getChildren().remove(flaggedTable);
-        if (!tableCard.getChildren().contains(societyTable)) {
-            tableCard.getChildren().add(societyTable);
-        }
+        tableCard.getChildren().clear();
+        tableCard.getChildren().addAll(tableLabel, societyTable);
     }
 
     private void showFlaggedView() {
         tableLabel.setText("🚩 Flagged Events - Budget Violations");
-        tableCard.getChildren().remove(societyTable);
-        if (!tableCard.getChildren().contains(flaggedTable)) {
-            tableCard.getChildren().add(flaggedTable);
-        }
+        tableCard.getChildren().clear();
+        tableCard.getChildren().addAll(tableLabel, flaggedTable);
         loadFlaggedEvents();
     }
 
@@ -605,5 +643,33 @@ public class AdminDashboard extends VBox {
         double overrunAmount;
         double overrunPercentage;
         String expenseBreakdown;
+    }
+
+    private void showProposalsView() {
+        tableLabel.setText("Proposals Awaiting Approval");
+        tableCard.getChildren().clear();
+        tableCard.getChildren().add(tableLabel);
+        AdminApprovalView approvalView = new AdminApprovalView(connection, currentUser, () -> {
+            // When going back from approval view, refresh dashboard? We'll just rebuild the default society view
+            // But to keep it simple, just switch back to the default "Pending" societies view
+            filterGroup.selectToggle(filterGroup.getToggles().get(0)); // first toggle (Pending)
+            showSocietyView();
+            loadSocieties("PENDING");
+        });
+        tableCard.getChildren().add(approvalView);
+    }
+
+    private void showBudgetView() {
+        tableLabel.setText("Budget Allocation");
+        tableCard.getChildren().clear();
+        BudgetAllocationView budgetView = new BudgetAllocationView(connection, currentUser);
+        tableCard.getChildren().addAll(tableLabel, budgetView);
+    }
+
+    private void showResourceView() {
+        tableLabel.setText("Manage Resources");
+        tableCard.getChildren().clear();
+        ResourceInventoryView resourceView = new ResourceInventoryView(connection, currentUser);
+        tableCard.getChildren().addAll(tableLabel, resourceView);
     }
 }

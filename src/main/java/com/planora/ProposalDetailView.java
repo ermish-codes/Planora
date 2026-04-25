@@ -117,6 +117,32 @@ public class ProposalDetailView extends VBox {
                     feedbackCard.getChildren().addAll(feedbackTitle, feedbackText);
                     getChildren().add(feedbackCard);
                 }
+                // Admin Decision (visible to president)
+                String adminDecision = rs.getString("admin_decision");
+                if (adminDecision != null && !adminDecision.isEmpty()) {
+                    VBox adminCard = new VBox(10);
+                    adminCard.setStyle("-fx-background-color: #E8F0FE; -fx-background-radius: 10px; -fx-padding: 20px;");
+                    Label adminTitle = new Label("Admin Decision");
+                    adminTitle.setFont(Font.font("Georgia", FontWeight.BOLD, 16));
+                    Label adminText = new Label(adminDecision);
+                    adminText.setWrapText(true);
+                    adminText.setFont(Font.font("Segoe UI", 13));
+                    adminCard.getChildren().addAll(adminTitle, adminText);
+                    getChildren().add(adminCard);
+                }
+
+                String rejectionReason = rs.getString("rejection_reason");
+                if (rejectionReason != null && !rejectionReason.isEmpty()) {
+                    VBox rejectCard = new VBox(10);
+                    rejectCard.setStyle("-fx-background-color: #FFE5E5; -fx-background-radius: 10px; -fx-padding: 20px;");
+                    Label rejectTitle = new Label("Rejection Reason");
+                    rejectTitle.setFont(Font.font("Georgia", FontWeight.BOLD, 16));
+                    Label rejectText = new Label(rejectionReason);
+                    rejectText.setWrapText(true);
+                    rejectText.setFont(Font.font("Segoe UI", 13));
+                    rejectCard.getChildren().addAll(rejectTitle, rejectText);
+                    getChildren().add(rejectCard);
+                }
 
                 // Resources Booked by Date
                 VBox resourcesByDateCard = new VBox(15);

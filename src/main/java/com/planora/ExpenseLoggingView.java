@@ -258,6 +258,15 @@ public class ExpenseLoggingView extends VBox {
         errorLabel.setFont(Font.font("Segoe UI", 12));
 
         Button submitBtn = new Button("Submit Expense Report");
+        // Prevent submission if no budget has been allocated
+        if (event.approvedBudget <= 0) {
+            Label warningLabel = new Label("⚠ Budget has not been allocated yet. Please wait for admin approval.");
+            warningLabel.setTextFill(Color.web(C_WARNING));
+            formArea.getChildren().add(warningLabel);
+            submitBtn.setDisable(true);
+        } else {
+            submitBtn.setDisable(false);
+        }
         submitBtn.setStyle("-fx-background-color: " + C_PRIMARY + "; -fx-text-fill: white; -fx-font-size: 13px; -fx-font-weight: bold; -fx-padding: 12px 24px; -fx-background-radius: 6px; -fx-cursor: hand;");
         submitBtn.setOnAction(e -> {
             String amountText = amountField.getText().trim();

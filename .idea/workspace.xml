@@ -5,7 +5,12 @@
   </component>
   <component name="ChangeListManager">
     <list default="true" id="0305f5f4-4fd5-40b4-a393-aee14e4a8c72" name="Changes" comment="Sawaira &#10;UC-12 and UC-15 implementation">
-      <change beforePath="$PROJECT_DIR$/Planora_schema.sql" beforeDir="false" afterPath="$PROJECT_DIR$/Planora_schema.sql" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/.idea/workspace.xml" beforeDir="false" afterPath="$PROJECT_DIR$/.idea/workspace.xml" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/com/planora/AdminDashboard.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/com/planora/AdminDashboard.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/com/planora/ExpenseLoggingView.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/com/planora/ExpenseLoggingView.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/com/planora/Main.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/com/planora/Main.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/com/planora/PresidentDashboard.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/com/planora/PresidentDashboard.java" afterDir="false" />
+      <change beforePath="$PROJECT_DIR$/src/main/java/com/planora/ProposalDetailView.java" beforeDir="false" afterPath="$PROJECT_DIR$/src/main/java/com/planora/ProposalDetailView.java" afterDir="false" />
     </list>
     <option name="SHOW_DIALOG" value="false" />
     <option name="HIGHLIGHT_CONFLICTS" value="true" />
@@ -31,7 +36,7 @@
   <component name="GithubPullRequestsUISettings">{
   &quot;selectedUrlAndAccountId&quot;: {
     &quot;url&quot;: &quot;https://github.com/Hanzalajv/planora.git&quot;,
-    &quot;accountId&quot;: &quot;b3ff9eb9-9e6b-443b-b1aa-b354d1dc2f7a&quot;
+    &quot;accountId&quot;: &quot;506a172b-47aa-45cc-a853-20e5b4869734&quot;
   }
 }</component>
   <component name="ProjectColorInfo">{
@@ -42,27 +47,28 @@
     <option name="hideEmptyMiddlePackages" value="true" />
     <option name="showLibraryContents" value="true" />
   </component>
-  <component name="PropertiesComponent"><![CDATA[{
-  "keyToString": {
-    "Application.Main.executor": "Run",
-    "ModuleVcsDetector.initialDetectionPerformed": "true",
-    "RunOnceActivity.ShowReadmeOnStart": "true",
-    "RunOnceActivity.TerminalTabsStorage.copyFrom.TerminalArrangementManager.252": "true",
-    "RunOnceActivity.git.unshallow": "true",
-    "git-widget-placeholder": "main",
-    "ignore.virus.scanning.warn.message": "true",
-    "kotlin-language-version-configured": "true",
-    "project.structure.last.edited": "Modules",
-    "project.structure.proportion": "0.15",
-    "project.structure.side.proportion": "0.2",
-    "settings.editor.selected.configurable": "reference.settings.project.maven.runner"
+  <component name="PropertiesComponent">{
+  &quot;keyToString&quot;: {
+    &quot;Application.Main.executor&quot;: &quot;Run&quot;,
+    &quot;ModuleVcsDetector.initialDetectionPerformed&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.ShowReadmeOnStart&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.TerminalTabsStorage.copyFrom.TerminalArrangementManager.252&quot;: &quot;true&quot;,
+    &quot;RunOnceActivity.git.unshallow&quot;: &quot;true&quot;,
+    &quot;git-widget-placeholder&quot;: &quot;main&quot;,
+    &quot;ignore.virus.scanning.warn.message&quot;: &quot;true&quot;,
+    &quot;kotlin-language-version-configured&quot;: &quot;true&quot;,
+    &quot;last_opened_file_path&quot;: &quot;D:/planora_project/pom.xml&quot;,
+    &quot;project.structure.last.edited&quot;: &quot;Project&quot;,
+    &quot;project.structure.proportion&quot;: &quot;0.15&quot;,
+    &quot;project.structure.side.proportion&quot;: &quot;0.2&quot;,
+    &quot;settings.editor.selected.configurable&quot;: &quot;reference.settings.project.maven.runner&quot;
   }
-}]]></component>
+}</component>
   <component name="RunManager">
     <configuration name="Main" type="Application" factoryName="Application" nameIsGenerated="true">
       <option name="MAIN_CLASS_NAME" value="com.planora.Main" />
       <module name="planora" />
-      <option name="VM_PARAMETERS" value="--module-path &quot;C:\Users\hp\.m2\repository\org\openjfx\javafx-base\21\javafx-base-21-win.jar;C:\Users\hp\.m2\repository\org\openjfx\javafx-controls\21\javafx-controls-21-win.jar;C:\Users\hp\.m2\repository\org\openjfx\javafx-fxml\21\javafx-fxml-21-win.jar;C:\Users\hp\.m2\repository\org\openjfx\javafx-graphics\21\javafx-graphics-21-win.jar&quot; --add-modules javafx.controls,javafx.fxml" />
+      <option name="VM_PARAMETERS" value="--module-path &quot;C:\javafx-sdk-21.0.10\lib&quot; --add-modules javafx.controls,javafx.fxml" />
       <extension name="coverage">
         <pattern>
           <option name="PATTERN" value="com.planora.*" />
@@ -74,13 +80,7 @@
       </method>
     </configuration>
   </component>
-  <component name="SharedIndexes">
-    <attachedChunks>
-      <set>
-        <option value="bundled-jdk-30f59d01ecdd-26cb7f24e5b0-intellij.indexing.shared.core-IU-253.29346.240" />
-      </set>
-    </attachedChunks>
-  </component>
+  <component name="SpellCheckerSettings" RuntimeDictionaries="0" Folders="0" CustomDictionaries="0" DefaultDictionary="application-level" UseSingleDictionary="true" transferred="true" />
   <component name="TaskManager">
     <task active="true" id="Default" summary="Default task">
       <changelist id="0305f5f4-4fd5-40b4-a393-aee14e4a8c72" name="Changes" comment="" />

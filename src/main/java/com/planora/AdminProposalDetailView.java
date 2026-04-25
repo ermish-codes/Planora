@@ -1,0 +1,183 @@
+package com.planora;
+
+import javafx.geometry.Insets;
+import javafx.scene.control.*;
+import javafx.scene.layout.*;
+import javafx.scene.text.Font;
+import javafx.scene.text.FontWeight;
+import javafx.scene.paint.Color;
+
+import java.sql.*;
+
+public class AdminProposalDetailView extends VBox {
+
+    private final Connection connection;
+    private final int proposalId;
+    private final Main.User adminUser;
+    private final Runnable onBack;
+
+    public AdminProposalDetailView(Connection connection, int proposalId, Main.User adminUser, Runnable onBack) {
+        this.connection = connection;
+        this.proposalId = proposalId;
+        this.adminUser = adminUser;
+        this.onBack = onBack;
+
+        setSpacing(20);
+        setPadding(new Insets(30));
+        setStyle("-fx-background-color: #F4F6FB;");
+        buildUI();
+    }
+
+    private void buildUI() {
+        getChildren().clear();
+
+        Button backBtn = new Button("← Back to Proposal List");
+        backBtn.setStyle("-fx-background-color: transparent; -fx-text-fill: #1C3461; -fx-font-size: 13px; -fx-cursor: hand;");
+        backBtn.setOnAction(e -> onBack.run());
+        getChildren().add(backBtn);
+
+        String query = """
+            SELECT p.*, s.society_name, u.full_name as president_name
+            FROM event_proposals p
+            JOIN societies s ON p.society_id = s.society_id
+            JOIN users u ON s.president_id = u.user_id
+            WHERE p.proposal_id = ?
+        """;
+
+        try (PreparedStatement stmt = connection.prepareStatement(query)) {
+            stmt.setInt(1, proposalId);
+            ResultSet rs = stmt.executeQuery();
+            if (rs.next()) {
+                // Header
+                VBox headerCard = new VBox(10);
+                headerCard.setStyle("-fx-background-color: white; -fx-background-radius: 10px; -fx-padding: 25px;");
+
+                Label eventName = new Label(rs.getString("event_name"));
+                eventName.setFont(Font.font("Georgia", FontWeight.BOLD, 28));
+                eventName.setTextFill(Color.web("#1A2340"));
+
+                Label societyLabel = new Label(rs.getString("society_name") + " · President: " + rs.getString("president_name"));
+                societyLabel.setFont(Font.font("Segoe UI", 14));
+                societyLabel.setTextFill(Color.web("#6B7A99"));
+
+                headerCard.getChildren().addAll(eventName, societyLabel);
+
+                // Details grid
+                GridPane detailsGrid = new GridPane();
+                detailsGrid.setHgap(30);
+                detailsGrid.setVgap(15);
+                detailsGrid.setPadding(new Insets(20));
+                detailsGrid.setStyle("-fx-background-color: white; -fx-background-radius: 10px;");
+
+                addDetailRow(detailsGrid, 0, "📅 Date", rs.getDate("proposed_date") != null ? rs.getDate("proposed_date").toString() : "N/A");
+                addDetailRow(detailsGrid, 1, "📍 Venue", rs.getString("venue"));
+                addDetailRow(detailsGrid, 2, "💰 Estimated Budget", "Rs " + rs.getDouble("estimated_budget"));
+                addDetailRow(detailsGrid, 3, "📊 Status", rs.getString("status"));
+
+                // Mentor Feedback
+                String mentorFeedback = rs.getString("mentor_feedback");
+                if (mentorFeedback != null && !mentorFeedback.isEmpty()) {
+                    VBox feedbackCard = new VBox(10);
+                    feedbackCard.setStyle("-fx-background-color: #FFF8E7; -fx-background-radius: 10px; -fx-padding: 20px;");
+                    Label fbTitle = new Label("💬 Mentor Recommendation");
+                    fbTitle.setFont(Font.font("Georgia", FontWeight.BOLD, 16));
+                    Label fbText = new Label(mentorFeedback);
+                    fbText.setWrapText(true);
+                    fbText.setFont(Font.font("Segoe UI", 13));
+                    feedbackCard.getChildren().addAll(fbTitle, fbText);
+                    getChildren().add(feedbackCard);
+                }
+
+                // Admin decision area
+                VBox decisionCard = new VBox(10);
+                decisionCard.setStyle("-fx-background-color: white; -fx-background-radius: 10px; -fx-padding: 20px;");
+                Label decisionTitle = new Label("Your Decision");
+                decisionTitle.setFont(Font.font("Georgia", FontWeight.BOLD, 16));
+
+                TextArea commentArea = new TextArea();
+                commentArea.setPromptText("Add comments (optional)");
+                commentArea.setPrefRowCount(3);
+
+                HBox buttonRow = new HBox(10);
+                Button approveBtn = new Button("✅ Approve");
+                approveBtn.setStyle("-fx-background-color: #1D9E5C; -fx-text-fill: white; -fx-padding: 10px 20px; -fx-cursor: hand; -fx-background-radius: 6px;");
+
+                Button rejectBtn = new Button("❌ Reject");
+                rejectBtn.setStyle("-fx-background-color: #D93025; -fx-text-fill: white; -fx-padding: 10px 20px; -fx-cursor: hand; -fx-background-radius: 6px;");
+
+                approveBtn.setOnAction(e -> processDecision("APPROVED", commentArea.getText(), null));
+                rejectBtn.setOnAction(e -> processDecision("REJECTED", null, commentArea.getText())); // rejection reason goes in rejection_reason column
+
+                buttonRow.getChildren().addAll(approveBtn, rejectBtn);
+                decisionCard.getChildren().addAll(decisionTitle, commentArea, buttonRow);
+
+                getChildren().addAll(headerCard, detailsGrid, decisionCard);
+            }
+        } catch (SQLException e) {
+            e.printStackTrace();
+            getChildren().add(new Label("Error loading proposal: " + e.getMessage()));
+        }
+    }
+
+    private void processDecision(String newStatus, String adminComment, String rejectionReason) {
+        String query = "UPDATE event_proposals SET status = ?, admin_decision = ?, rejection_reason = ? WHERE proposal_id = ?";
+        try (PreparedStatement stmt = connection.prepareStatement(query)) {
+            stmt.setString(1, newStatus);
+            stmt.setString(2, adminComment);
+            stmt.setString(3, rejectionReason);
+            stmt.setInt(4, proposalId);
+            stmt.executeUpdate();
+
+            // Send notification to president
+            sendNotification(newStatus);
+
+            Alert alert = new Alert(Alert.AlertType.INFORMATION);
+            alert.setTitle("Success");
+            alert.setHeaderText(null);
+            alert.setContentText("Proposal " + newStatus.toLowerCase() + " successfully.");
+            alert.showAndWait();
+
+            onBack.run();   // go back to the list
+        } catch (SQLException e) {
+            e.printStackTrace();
+            Alert alert = new Alert(Alert.AlertType.ERROR, "Error: " + e.getMessage());
+            alert.showAndWait();
+        }
+    }
+
+    private void sendNotification(String newStatus) {
+        // Find president user id for this proposal's society
+        String findPresident = """
+            SELECT u.user_id FROM users u
+            JOIN societies s ON u.user_id = s.president_id
+            JOIN event_proposals p ON s.society_id = p.society_id
+            WHERE p.proposal_id = ?
+        """;
+        try (PreparedStatement stmt = connection.prepareStatement(findPresident)) {
+            stmt.setInt(1, proposalId);
+            ResultSet rs = stmt.executeQuery();
+            if (rs.next()) {
+                int presidentId = rs.getInt("user_id");
+                String message = "Your proposal has been " + newStatus.toLowerCase() + " by the admin.";
+                String insertNotif = "INSERT INTO notifications (recipient_id, event_type, message) VALUES (?, 'PROPOSAL_' + ?, ?)";
+                try (PreparedStatement notifStmt = connection.prepareStatement(insertNotif)) {
+                    notifStmt.setInt(1, presidentId);
+                    notifStmt.setString(2, newStatus);
+                    notifStmt.setString(3, message);
+                    notifStmt.executeUpdate();
+                }
+            }
+        } catch (SQLException e) { e.printStackTrace(); }
+    }
+
+    private void addDetailRow(GridPane grid, int row, String label, String value) {
+        Label lbl = new Label(label);
+        lbl.setFont(Font.font("Segoe UI", FontWeight.BOLD, 13));
+        lbl.setTextFill(Color.web("#6B7A99"));
+        Label val = new Label(value != null ? value : "—");
+        val.setFont(Font.font("Segoe UI", 14));
+        val.setTextFill(Color.web("#1A2340"));
+        grid.add(lbl, 0, row);
+        grid.add(val, 1, row);
+    }
+}

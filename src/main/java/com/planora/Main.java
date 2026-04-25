@@ -71,9 +71,9 @@ public class Main extends Application {
     private void connectToDatabase() {
         try {
             connection = DriverManager.getConnection(DB_URL);
-            System.out.println("✅ Database connected!");
+            System.out.println("Database connected!");
         } catch (SQLException e) {
-            System.err.println("❌ Database connection failed: " + e.getMessage());
+            System.err.println("Database connection failed: " + e.getMessage());
         }
     }
 
