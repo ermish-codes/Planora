@@ -444,6 +444,9 @@ GO
 -- DUMMY DATA
 -- =====================================================
 
+-- =====================================================
+-- CLEAR ALL DATA
+-- =====================================================
 DELETE FROM notifications;
 DELETE FROM resource_bookings;
 DELETE FROM resource_allocations;
@@ -475,8 +478,15 @@ DBCC CHECKIDENT ('freeze_records', RESEED, 0);
 -- =====================================================
 INSERT INTO users (full_name, email, password, role)
 VALUES 
+-- Presidents
 ('Hanzala Ahsan', 'hanzala@nu.edu.pk', 'president123', 'PRESIDENT'),
+('Ali Hassan', 'ali@nu.edu.pk', 'president123', 'PRESIDENT'),
+('Sara Ahmed', 'sara@nu.edu.pk', 'president123', 'PRESIDENT'),
+-- Mentors
 ('Sawaira Fareed', 'sawaira@nu.edu.pk', 'mentor123', 'MENTOR'),
+('Dr. Omer Shah', 'omer@nu.edu.pk', 'mentor123', 'MENTOR'),
+('Dr. Sana Khan', 'sana@nu.edu.pk', 'mentor123', 'MENTOR'),
+-- Admin
 ('Ermish Tabassum', 'admin@planora.edu', 'admin123', 'ADMIN');
 
 -- =====================================================
@@ -484,9 +494,9 @@ VALUES
 -- =====================================================
 INSERT INTO societies (society_name, description, president_id, mentor_id, status)
 VALUES 
-('Software Engineering Society', 'Society for software engineering students', 1, 2, 'PENDING'),
-('CS Society', 'Computer Science student society', NULL, NULL, 'PENDING'),
-('Literary Club', 'Literature and poetry enthusiasts', NULL, NULL, 'PENDING');
+('Software Engineering Society', 'Society for SE students', 1, 4, 'PENDING'),
+('CS Society', 'Computer Science student society', 2, 5, 'PENDING'),
+('Literary Club', 'Literature and poetry enthusiasts', 3, 6, 'PENDING');
 
 -- =====================================================
 -- INSERT 10 RESOURCES
@@ -509,15 +519,13 @@ VALUES
 -- =====================================================
 INSERT INTO approval_rules (rule_category, rule_name, threshold_value, deadline_days, flag_threshold, created_by)
 VALUES 
-('BUDGET_THRESHOLD', 'Max budget per event', 100000, NULL, NULL, 3),
-('DEADLINE_WINDOW', 'Mentor review deadline', NULL, 5, NULL, 3),
-('DEADLINE_WINDOW', 'SAO approval deadline', NULL, 7, NULL, 3),
-('FLAG_CONDITION', 'Budget overrun threshold', NULL, NULL, 3, 3);
+('BUDGET_THRESHOLD', 'Max budget per event', 100000, NULL, NULL, 7),
+('DEADLINE_WINDOW', 'Mentor review deadline', NULL, 5, NULL, 7),
+('DEADLINE_WINDOW', 'SAO approval deadline', NULL, 7, NULL, 7),
+('FLAG_CONDITION', 'Budget overrun threshold', NULL, NULL, 3, 7);
 
 -- =====================================================
 -- VERIFY
 -- =====================================================
-SELECT 'Users' AS TableName, COUNT(*) AS Count FROM users
-UNION ALL SELECT 'Societies', COUNT(*) FROM societies
-UNION ALL SELECT 'Resources', COUNT(*) FROM resources
-UNION ALL SELECT 'Approval Rules', COUNT(*) FROM approval_rules;
+SELECT user_id, full_name, email, role FROM users;
+SELECT society_id, society_name, president_id, mentor_id, status FROM societies;
