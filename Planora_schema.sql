@@ -444,29 +444,55 @@ GO
 -- DUMMY DATA
 -- =====================================================
 
--- Users
-INSERT INTO users (full_name, email, password, role) VALUES
-('Dr. Ahmed Raza', 'admin@planora.edu', 'admin123', 'ADMIN'),
-('Hanzala Ahsan', 'hanzala@nu.edu.pk', 'temp123', 'PRESIDENT'),
-('Sawaira Fareed', 'sawaira@nu.edu.pk', 'temp123', 'MENTOR');
+DELETE FROM notifications;
+DELETE FROM resource_bookings;
+DELETE FROM resource_allocations;
+DELETE FROM budget_allocations;
+DELETE FROM expenses;
+DELETE FROM freeze_records;
+DELETE FROM event_proposals;
+DELETE FROM approval_rules;
+DELETE FROM societies;
+DELETE FROM resources;
+DELETE FROM users;
 
--- Society
-INSERT INTO societies (society_name, description, status) VALUES
-('Software Engineering Society', 'Society for software engineering students', 'PENDING');
+-- =====================================================
+-- RESET IDENTITY COUNTERS
+-- =====================================================
+DBCC CHECKIDENT ('users', RESEED, 0);
+DBCC CHECKIDENT ('societies', RESEED, 0);
+DBCC CHECKIDENT ('event_proposals', RESEED, 0);
+DBCC CHECKIDENT ('resources', RESEED, 0);
+DBCC CHECKIDENT ('resource_bookings', RESEED, 0);
+DBCC CHECKIDENT ('budget_allocations', RESEED, 0);
+DBCC CHECKIDENT ('expenses', RESEED, 0);
+DBCC CHECKIDENT ('notifications', RESEED, 0);
+DBCC CHECKIDENT ('approval_rules', RESEED, 0);
+DBCC CHECKIDENT ('freeze_records', RESEED, 0);
 
--- Link society to president and mentor AND ACTIVATE IT
-UPDATE societies 
-SET president_id = (SELECT user_id FROM users WHERE email = 'hanzala@nu.edu.pk'),
-    mentor_id = (SELECT user_id FROM users WHERE email = 'sawaira@nu.edu.pk'),
-    status = 'ACTIVE'
-WHERE society_name = 'Software Engineering Society';
+-- =====================================================
+-- INSERT USERS
+-- =====================================================
+INSERT INTO users (full_name, email, password, role)
+VALUES 
+('Hanzala Ahsan', 'hanzala@nu.edu.pk', 'president123', 'PRESIDENT'),
+('Sawaira Fareed', 'sawaira@nu.edu.pk', 'mentor123', 'MENTOR'),
+('Ermish Tabassum', 'admin@planora.edu', 'admin123', 'ADMIN');
 
--- Generate passwords
-UPDATE users SET password = 'president123' WHERE email = 'hanzala@nu.edu.pk';
-UPDATE users SET password = 'mentor123' WHERE email = 'sawaira@nu.edu.pk';
+-- =====================================================
+-- INSERT 3 SOCIETIES
+-- =====================================================
+INSERT INTO societies (society_name, description, president_id, mentor_id, status)
+VALUES 
+('Software Engineering Society', 'Society for software engineering students', 1, 2, 'PENDING'),
+('CS Society', 'Computer Science student society', NULL, NULL, 'PENDING'),
+('Literary Club', 'Literature and poetry enthusiasts', NULL, NULL, 'PENDING');
 
--- Resources
-INSERT INTO resources (resource_name, resource_type, quantity, location, status) VALUES
+-- =====================================================
+-- INSERT 10 RESOURCES
+-- =====================================================
+INSERT INTO resources (resource_name, resource_type, quantity, location, status)
+VALUES 
 ('Auditorium A', 'VENUE', 1, 'Main Building', 'AVAILABLE'),
 ('Auditorium D', 'VENUE', 1, 'Annex Building', 'AVAILABLE'),
 ('CS Lawn', 'VENUE', 1, 'CS Department', 'AVAILABLE'),
@@ -474,23 +500,24 @@ INSERT INTO resources (resource_name, resource_type, quantity, location, status)
 ('CS Lab 2', 'LAB', 1, 'CS Department', 'AVAILABLE'),
 ('Room 101', 'CLASSROOM', 1, 'Academic Block', 'AVAILABLE'),
 ('Room 102', 'CLASSROOM', 1, 'Academic Block', 'AVAILABLE'),
-('Projector', 'EQUIPMENT', 5, 'IT Office', 'AVAILABLE');
-
--- Approval Rules
-INSERT INTO approval_rules (rule_category, rule_name, threshold_value, deadline_days, flag_threshold, created_by) VALUES
-('BUDGET_THRESHOLD', 'Maximum budget per event', 100000, NULL, NULL, 1),
-('DEADLINE_WINDOW', 'Mentor review deadline', NULL, 5, NULL, 1),
-('DEADLINE_WINDOW', 'SAO approval deadline', NULL, 7, NULL, 1),
-('FLAG_CONDITION', 'Budget overrun threshold', NULL, NULL, 3, 1);
+('Projector', 'EQUIPMENT', 5, 'IT Office', 'AVAILABLE'),
+('Sound System', 'EQUIPMENT', 3, 'IT Office', 'AVAILABLE'),
+('Chairs (Set of 50)', 'FURNITURE', 4, 'Storage Room', 'AVAILABLE');
 
 -- =====================================================
--- VERIFICATION
+-- INSERT APPROVAL RULES
 -- =====================================================
-PRINT '========================================';
-PRINT 'Planora Database Setup Complete!';
-PRINT '========================================';
-PRINT 'Admin     : admin@planora.edu / admin123';
-PRINT 'President : hanzala@nu.edu.pk / president123';
-PRINT 'Mentor    : sawaira@nu.edu.pk / mentor123';
-PRINT '========================================';
-GO
+INSERT INTO approval_rules (rule_category, rule_name, threshold_value, deadline_days, flag_threshold, created_by)
+VALUES 
+('BUDGET_THRESHOLD', 'Max budget per event', 100000, NULL, NULL, 3),
+('DEADLINE_WINDOW', 'Mentor review deadline', NULL, 5, NULL, 3),
+('DEADLINE_WINDOW', 'SAO approval deadline', NULL, 7, NULL, 3),
+('FLAG_CONDITION', 'Budget overrun threshold', NULL, NULL, 3, 3);
+
+-- =====================================================
+-- VERIFY
+-- =====================================================
+SELECT 'Users' AS TableName, COUNT(*) AS Count FROM users
+UNION ALL SELECT 'Societies', COUNT(*) FROM societies
+UNION ALL SELECT 'Resources', COUNT(*) FROM resources
+UNION ALL SELECT 'Approval Rules', COUNT(*) FROM approval_rules;
