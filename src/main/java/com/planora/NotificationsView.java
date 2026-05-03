@@ -1,3 +1,4 @@
+// In-app notification center — displays all notifications with read/unread visual distinction and emoji badges.
 package com.planora;
 
 import javafx.geometry.Insets;
@@ -9,6 +10,10 @@ import javafx.scene.text.FontWeight;
 import javafx.scene.paint.Color;
 import javafx.scene.effect.DropShadow;
 import java.sql.*;
+
+// GRASP: Pure Fabrication + Controller — dedicated view for notification display; keeps UI logic out of Main.java.
+// GoF: Observer (Concrete Observer) — visual display of notifications detected by Main's polling Timeline.
+// GRASP: Information Expert — knows how to format, display, and mark notifications as read.
 
 public class NotificationsView extends VBox {
 
@@ -24,6 +29,8 @@ public class NotificationsView extends VBox {
     private static final String C_BORDER = "#E2E8F5";
     private static final String C_UNREAD = "#EBF2FF";
 
+    // Injects database connection, current user, and back-navigation callback to dashboard.
+
     public NotificationsView(Connection connection, Main.User user, Runnable onBack) {
         this.connection = connection;
         this.currentUser = user;
@@ -34,7 +41,7 @@ public class NotificationsView extends VBox {
         setStyle("-fx-background-color: " + C_BG + ";");
         buildUI();
     }
-
+    // Builds: back button → title → "Mark All as Read" button → scrollable list of notification cards.
     private void buildUI() {
         getChildren().clear();
 
@@ -45,7 +52,7 @@ public class NotificationsView extends VBox {
         Label titleLabel = new Label("🔔 Notifications");
         titleLabel.setFont(Font.font("Georgia", FontWeight.BOLD, 24));
         titleLabel.setTextFill(Color.web(C_TEXT));
-
+        // GoF: Observer — single action updates all unread notifications to read; UI rebuilds to reflect changes.
         // Mark all as read button
         Button markAllBtn = new Button("Mark All as Read");
         markAllBtn.setStyle("-fx-background-color: " + C_PRIMARY + "; -fx-text-fill: white; -fx-font-size: 12px; -fx-padding: 6px 16px; -fx-background-radius: 6px; -fx-cursor: hand;");
@@ -67,7 +74,8 @@ public class NotificationsView extends VBox {
 
         getChildren().addAll(backBtn, titleLabel, headerRow, scroll);
     }
-
+    // GRASP: Information Expert — queries notifications for current user; renders each as a styled card.
+    // Unread cards: light blue background + subtle shadow. Read cards: white background.
     private void loadNotifications(VBox container) {
         String query = "SELECT notification_id, event_type, message, is_read, sent_at " +
                 "FROM notifications WHERE recipient_id = ? ORDER BY sent_at DESC";
@@ -109,7 +117,7 @@ public class NotificationsView extends VBox {
                 timeLabel.setTextFill(Color.web(C_TEXT_MUTED));
 
                 card.getChildren().addAll(typeLabel, msgLabel, timeLabel);
-
+                // GoF: Observer — clicking an unread card marks it as read and optimistically updates the UI immediately.
                 // Click to mark as read
                 if (!isRead) {
                     card.setStyle(card.getStyle() + "-fx-cursor: hand;");
@@ -134,6 +142,7 @@ public class NotificationsView extends VBox {
 
         } catch (SQLException e) { e.printStackTrace(); }
     }
+    // Updates a single notification: sets is_read=1 and records read_at timestamp.
 
     private void markAsRead(int notificationId) {
         String query = "UPDATE notifications SET is_read = 1, read_at = GETDATE() WHERE notification_id = ?";
@@ -142,6 +151,7 @@ public class NotificationsView extends VBox {
             stmt.executeUpdate();
         } catch (SQLException e) { e.printStackTrace(); }
     }
+    // GoF: Observer — bulk state change on all observed notifications for the current user.
 
     private void markAllAsRead() {
         String query = "UPDATE notifications SET is_read = 1, read_at = GETDATE() WHERE recipient_id = ? AND is_read = 0";
@@ -150,7 +160,7 @@ public class NotificationsView extends VBox {
             stmt.executeUpdate();
         } catch (SQLException e) { e.printStackTrace(); }
     }
-
+    // Maps event type constants to emoji characters for quick visual recognition (e.g., APPROVED → 🎉).
     private String getEventTypeEmoji(String eventType) {
         if (eventType == null) return "📋";
         return switch (eventType) {
@@ -166,7 +176,7 @@ public class NotificationsView extends VBox {
             default -> "📋";
         };
     }
-
+    // Converts database constants to human-readable format: "PROPOSAL_APPROVED" → "Proposal Approved".
     private String formatEventType(String eventType) {
         if (eventType == null) return "Notification";
         return eventType.replace("_", " ").substring(0, 1).toUpperCase() +

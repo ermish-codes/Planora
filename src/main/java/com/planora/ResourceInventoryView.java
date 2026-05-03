@@ -1,3 +1,4 @@
+// UC-11: Admin manages resource inventory — Add, Edit, Deactivate/Activate resources with notifications.
 package com.planora;
 
 import javafx.beans.property.SimpleStringProperty;
@@ -13,6 +14,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+// GRASP: Controller + Information Expert + Creator — CRUD operations on resources table.
+// GRASP: Low Coupling — depends only on Connection and User; no dashboard knowledge.
+// GRASP: High Cohesion — focused exclusively on resource inventory management.
+// GoF: Observer — notifyResourceUnavailable() alerts affected presidents via notification system.
+// GRASP: Protected Variations — RESOURCE_TYPES list is the only place to update allowed types.
 public class ResourceInventoryView extends VBox {
 
     private final Connection connection;
@@ -26,12 +32,14 @@ public class ResourceInventoryView extends VBox {
     private static final String C_DANGER = "#D93025";
     private static final String C_MUTED = "#6B7A99";
 
+    // GRASP: Protected Variations — adding new resource types only requires updating this list.
     private static final List<String> RESOURCE_TYPES = List.of(
             "VENUE", "EQUIPMENT", "FURNITURE", "STATIONARY", "LAB", "CLASSROOM"
     );
 
     private TableView<ResourceRow> table;
 
+    // Injects database connection and current Admin user.
     public ResourceInventoryView(Connection connection, Main.User user) {
         this.connection = connection;
         this.currentUser = user;
@@ -42,6 +50,7 @@ public class ResourceInventoryView extends VBox {
         buildUI();
     }
 
+    // Builds: title + Add button → table with Name, Type, Quantity, Location, Status, Actions columns.
     private void buildUI() {
         getChildren().clear();
 
@@ -74,6 +83,7 @@ public class ResourceInventoryView extends VBox {
         TableColumn<ResourceRow, String> locCol = new TableColumn<>("Location");
         locCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().location));
 
+        // Colour-coded status badge: green=AVAILABLE, blue=ALLOCATED, red=MAINTENANCE.
         TableColumn<ResourceRow, String> statusCol = new TableColumn<>("Status");
         statusCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().status));
         statusCol.setCellFactory(col -> new TableCell<>() {
@@ -87,6 +97,7 @@ public class ResourceInventoryView extends VBox {
             }
         });
 
+        // Actions column: Edit + Deactivate/Activate toggle button.
         TableColumn<ResourceRow, Void> actionCol = new TableColumn<>("Actions");
         actionCol.setCellFactory(col -> new TableCell<>() {
             private final Button editBtn = new Button("Edit");
@@ -117,6 +128,7 @@ public class ResourceInventoryView extends VBox {
                     return;
                 }
                 ResourceRow row = getTableRow().getItem();
+                // Toggle button changes text/colour based on current status.
                 if ("MAINTENANCE".equals(row.status)) {
                     toggleBtn.setText("Activate");
                     toggleBtn.setStyle("-fx-background-color: " + C_SUCCESS + "; -fx-text-fill: white; -fx-font-size: 11px; "
@@ -136,6 +148,7 @@ public class ResourceInventoryView extends VBox {
         getChildren().addAll(topBar, table);
     }
 
+    // GRASP: Information Expert — loads all resources from database ordered by type and name.
     private void loadResources() {
         table.getItems().clear();
         String sql = "SELECT resource_id, resource_name, resource_type, quantity, location, status FROM resources ORDER BY resource_type, resource_name";
@@ -154,6 +167,7 @@ public class ResourceInventoryView extends VBox {
         } catch (SQLException e) { e.printStackTrace(); }
     }
 
+    // Displays add/edit dialog with validation: all fields required, quantity must be positive.
     private void showResourceForm(ResourceRow existing) {
         Dialog<ButtonType> dialog = new Dialog<>();
         dialog.setTitle(existing == null ? "Add New Resource" : "Edit Resource");
@@ -202,6 +216,7 @@ public class ResourceInventoryView extends VBox {
         dialog.getDialogPane().getButtonTypes().addAll(ButtonType.OK, ButtonType.CANCEL);
 
         Button okBtn = (Button) dialog.getDialogPane().lookupButton(ButtonType.OK);
+        // Validation on OK: all fields required, quantity must be positive integer.
         okBtn.addEventFilter(javafx.event.ActionEvent.ACTION, event -> {
             String name = nameField.getText().trim();
             String type = typeCombo.getValue();
@@ -238,7 +253,7 @@ public class ResourceInventoryView extends VBox {
                 insertResource(name, type, qty, location, status);
             } else {
                 updateResource(existing.id, name, type, qty, location, status);
-                // Also notify if resource becomes unavailable (status = MAINTENANCE)
+                // Notify affected presidents if resource becomes unavailable.
                 if ("MAINTENANCE".equals(status) && !status.equals(existing.status)) {
                     notifyResourceUnavailable(existing.id);
                 }
@@ -246,6 +261,7 @@ public class ResourceInventoryView extends VBox {
         }
     }
 
+    // GRASP: Creator — inserts a new resource record into the database.
     private void insertResource(String name, String type, int qty, String location, String status) {
         String sql = "INSERT INTO resources (resource_name, resource_type, quantity, location, status, created_by) VALUES (?, ?, ?, ?, ?, ?)";
         try (PreparedStatement ps = connection.prepareStatement(sql)) {
@@ -260,6 +276,7 @@ public class ResourceInventoryView extends VBox {
         } catch (SQLException e) { e.printStackTrace(); }
     }
 
+    // Updates an existing resource record; triggers notification if status changes to MAINTENANCE.
     private void updateResource(int resourceId, String name, String type, int qty, String location, String status) {
         String sql = "UPDATE resources SET resource_name = ?, resource_type = ?, quantity = ?, location = ?, status = ? WHERE resource_id = ?";
         try (PreparedStatement ps = connection.prepareStatement(sql)) {
@@ -274,6 +291,7 @@ public class ResourceInventoryView extends VBox {
         } catch (SQLException e) { e.printStackTrace(); }
     }
 
+    // Toggles resource between AVAILABLE and MAINTENANCE with confirmation dialog.
     private void toggleResourceStatus(ResourceRow row) {
         String newStatus = row.status.equals("MAINTENANCE") ? "AVAILABLE" : "MAINTENANCE";
         String action = newStatus.equals("MAINTENANCE") ? "deactivate" : "activate";
@@ -291,8 +309,9 @@ public class ResourceInventoryView extends VBox {
                     ps.setString(1, newStatus);
                     ps.setInt(2, row.id);
                     ps.executeUpdate();
+                    // Notify affected presidents when resource becomes unavailable.
                     if (newStatus.equals("MAINTENANCE")) {
-                        notifyResourceUnavailable(row.id);  // optional, per use case extension
+                        notifyResourceUnavailable(row.id);
                     }
                     loadResources();
                 } catch (SQLException e) { e.printStackTrace(); }
@@ -300,6 +319,8 @@ public class ResourceInventoryView extends VBox {
         });
     }
 
+    // GoF: Observer — notifies all presidents with pending proposals using this resource.
+    // Inserts notifications detected by Main's polling Timeline and displayed as system tray popups.
     private void notifyResourceUnavailable(int resourceId) {
         // Notify all presidents who have pending proposals using this resource
         String sql = """
@@ -318,6 +339,7 @@ public class ResourceInventoryView extends VBox {
         } catch (SQLException e) { e.printStackTrace(); }
     }
 
+    // Colour-coded badge: green=AVAILABLE, blue=ALLOCATED, red=MAINTENANCE.
     private Label statusBadge(String status) {
         Label badge = new Label(status);
         badge.setFont(Font.font("Segoe UI", FontWeight.BOLD, 11));
@@ -332,7 +354,7 @@ public class ResourceInventoryView extends VBox {
         return badge;
     }
 
-    // ── Data class ──────────────────────────────────────
+    // GRASP: Pure Fabrication — DTO binding query results to TableView rows. Not a domain entity.
     private static class ResourceRow {
         int id;
         String name;

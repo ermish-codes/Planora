@@ -1,3 +1,5 @@
+// UC-12: President logs actual expenses after event completion; triggers UC-15 overrun detection.
+
 package com.planora;
 
 import javafx.geometry.Insets;
@@ -12,6 +14,10 @@ import java.sql.*;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+
+// GRASP: Controller + Information Expert + Creator — lists eligible events, validates input, creates Expense records.
+// GoF: Facade — delegates overrun workflow to BudgetOverrunService.evaluateBudget() when actual > approved.
+// GRASP: Protected Variations — blocks submission if budget not yet allocated (enforces UC-12 precondition).
 
 public class ExpenseLoggingView extends VBox {
 
@@ -33,6 +39,7 @@ public class ExpenseLoggingView extends VBox {
     private VBox formArea;
     private Label statusLabel;
 
+    // Injects database connection, current President user, and back-navigation callbacks
     public ExpenseLoggingView(Connection connection, Main.User currentUser, Runnable onBack) {
         this.connection = connection;
         this.currentUser = currentUser;
@@ -44,6 +51,7 @@ public class ExpenseLoggingView extends VBox {
         buildUI();
     }
 
+    // Builds: back button → title → status label → eligible events table → expense form area (initially hidden).
     private void buildUI() {
         getChildren().clear();
 
@@ -132,6 +140,8 @@ public class ExpenseLoggingView extends VBox {
         loadCompletedEvents();
     }
 
+    // GRASP: Information Expert — queries events eligible for expense logging (APPROVED, COMPLETED, FLAGGED).
+    // Uses LEFT JOIN to detect if expense already submitted for each event.
     private void loadCompletedEvents() {
         eventTable.getItems().clear();
 
@@ -188,7 +198,7 @@ public class ExpenseLoggingView extends VBox {
             statusLabel.setVisible(true);
         }
     }
-
+    // Displays expense entry form with amount field, breakdown text area, receipt upload, and validation.
     private void showExpenseForm(CompletedEvent event) {
         formArea.getChildren().clear();
         formArea.setVisible(true);
@@ -258,6 +268,7 @@ public class ExpenseLoggingView extends VBox {
         errorLabel.setFont(Font.font("Segoe UI", 12));
 
         Button submitBtn = new Button("Submit Expense Report");
+        // GRASP: Protected Variations — enforces UC-12 precondition: budget must be allocated before expense logging.
         // Prevent submission if no budget has been allocated
         if (event.approvedBudget <= 0) {
             Label warningLabel = new Label("⚠ Budget has not been allocated yet. Please wait for admin approval.");
@@ -301,7 +312,8 @@ public class ExpenseLoggingView extends VBox {
                 errorLabel, submitBtn
         );
     }
-
+    // GRASP: Creator — inserts Expense record; calculates overrun; delegates to BudgetOverrunService if exceeded.
+    // GoF: Facade — BudgetOverrunService.evaluateBudget() handles flagging, freeze-check, and notifications.
     private void submitExpenseReport(int proposalId, double actualAmount, String breakdown, List<File> receipts) {
         int societyId = 0;
         try (PreparedStatement stmt = connection.prepareStatement(
@@ -358,6 +370,7 @@ public class ExpenseLoggingView extends VBox {
             stmt.setInt(10, currentUser.userId);
             stmt.executeUpdate();
 
+            // If overrun: delegate to BudgetOverrunService (status → FLAGGED). If within budget: status → COMPLETED.
             // UC-15: Only flag if overrun, otherwise mark as COMPLETED
             if (isOverrun) {
                 BudgetOverrunService overrunService = new BudgetOverrunService(connection);
@@ -398,7 +411,7 @@ public class ExpenseLoggingView extends VBox {
             alert.showAndWait();
         }
     }
-
+    // Helper: creates a bold, muted-colour form label for consistent UI styling.
     private Label fieldLabel(String text) {
         Label l = new Label(text);
         l.setFont(Font.font("Segoe UI", FontWeight.BOLD, 12));
@@ -413,7 +426,7 @@ public class ExpenseLoggingView extends VBox {
     private DropShadow cardShadow() {
         return new DropShadow(16, 0, 3, Color.web("#000000", 0.07));
     }
-
+    // GRASP: Pure Fabrication — DTO binding query results to TableView rows. Not a domain entity.
     private static class CompletedEvent {
         int proposalId;
         String eventName;

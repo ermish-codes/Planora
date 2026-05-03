@@ -1,3 +1,8 @@
+// GRASP: Information Expert + Pure Fabrication — central authority on resource conflict detection.
+// GoF: Strategy — encapsulates multiple conflict-checking algorithms (availability, overlap, daily limits).
+// GoF: Facade — insertViaStoredProcedure() wraps complex stored procedure with row-level locking.
+// GRASP: Indirection — sits between UI views and database; views never write complex availability SQL.
+
 package com.planora;
 
 import java.sql.*;
@@ -6,19 +11,10 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * ConflictDetector
- * ─────────────────────────────────────────────────────────────
- * Central helper for all resource-booking conflict checks.
- * Every public method uses PreparedStatement + TIME literals
- * so there are no SQL-Server type-mismatch errors.
- *
- * Usage pattern:
- *   ConflictDetector cd = new ConflictDetector(connection);
- *   int available = cd.getAvailableQuantity(1, date, start, end);
- *   List<BookedSlot> slots = cd.getBookedSlots(1, date);
- *   ConflictResult result = cd.checkConflict(1, date, start, end);
- */
+// GRASP: Information Expert — sole authority on availability, conflict rules, and booking limits.
+// GoF: Strategy — getAvailableQuantity(), checkConflict(), getTotalBookedHours() are interchangeable strategies.
+// GoF: Facade — insertViaStoredProcedure() wraps sp_CheckAndInsertBooking for atomic check-then-insert.
+
 public class ConflictDetector {
 
     // ── result types ─────────────────────────────────────────
@@ -100,15 +96,12 @@ public class ConflictDetector {
     // ── fields ───────────────────────────────────────────────
 
     private final Connection conn;
-
+    // Injects database connection from ResourceSelectionView or any calling view.
     public ConflictDetector(Connection conn) {
         this.conn = conn;
     }
 
-    // ════════════════════════════════════════════════════════
-    // 1.  getAvailableQuantity
-    //     How many units of @resourceId are free for the slot?
-    // ════════════════════════════════════════════════════════
+    // GoF: Strategy — availability check; uses setString() for TIME to avoid SQL type-mismatch errors.
     public int getAvailableQuantity(int resourceId, LocalDate date,
                                     LocalTime start, LocalTime end) {
         // We call the SQL function directly via a SELECT.
@@ -129,10 +122,7 @@ public class ConflictDetector {
         return 0;
     }
 
-    // ════════════════════════════════════════════════════════
-    // 2.  getTotalQuantity
-    //     Raw capacity from the resources table.
-    // ════════════════════════════════════════════════════════
+
     public int getTotalQuantity(int resourceId) {
         String sql = "SELECT quantity FROM resources WHERE resource_id = ?";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -144,11 +134,7 @@ public class ConflictDetector {
         return 1;
     }
 
-    // ════════════════════════════════════════════════════════
-    // 3.  getBookedSlots
-    //     All CONFIRMED/TENTATIVE bookings for resourceId on date.
-    //     Calls the fn_GetBookedSlots table-valued function.
-    // ════════════════════════════════════════════════════════
+    // Retrieves all booked slots for a resource on a date; includes society/event names for UI display.
     public List<BookedSlot> getBookedSlots(int resourceId, LocalDate date) {
         List<BookedSlot> list = new ArrayList<>();
         String sql = "SELECT booking_id, start_time, end_time, status, " +
@@ -174,11 +160,7 @@ public class ConflictDetector {
         return list;
     }
 
-    // ════════════════════════════════════════════════════════
-    // 4.  checkConflict
-    //     Full availability check for one resource + time slot.
-    //     Returns a ConflictResult with available=true when safe.
-    // ════════════════════════════════════════════════════════
+    // GoF: Strategy — combines quantity check + overlap detection into one comprehensive result.
     public ConflictResult checkConflict(int resourceId, String resourceName,
                                         LocalDate date,
                                         LocalTime start, LocalTime end) {
@@ -196,11 +178,8 @@ public class ConflictDetector {
         return new ConflictResult(false, 0, total, msg, conflicts);
     }
 
-    // ════════════════════════════════════════════════════════
-    // 5.  checkBatch
-    //     Validate a whole list of ResourceBooking objects
-    //     before committing.  Stops at first failure.
-    // ════════════════════════════════════════════════════════
+
+    // Validates multiple bookings at once; stops at first conflict for immediate user feedback.
     public BatchConflictResult checkBatch(
             List<ResourceBookingEntry> entries) {
 
@@ -216,20 +195,13 @@ public class ConflictDetector {
         return new BatchConflictResult(true, "", "");
     }
 
-    // ════════════════════════════════════════════════════════
-    // 6.  isTimeSlotFullyBooked
-    //     Quick boolean used to grey-out UI time slots.
-    // ════════════════════════════════════════════════════════
+    // Quick boolean check used to grey-out fully booked time slots in the UI.
     public boolean isTimeSlotFullyBooked(int resourceId, LocalDate date,
                                          LocalTime start, LocalTime end) {
         return getAvailableQuantity(resourceId, date, start, end) <= 0;
     }
 
-    // ════════════════════════════════════════════════════════
-    // 7.  insertViaStoredProcedure
-    //     Delegates to sp_CheckAndInsertBooking for atomic
-    //     check-then-insert with row-level locking.
-    // ════════════════════════════════════════════════════════
+    // GoF: Facade — wraps sp_CheckAndInsertBooking for atomic check-then-insert with row-level locking.
     public SpInsertResult insertViaStoredProcedure(
             int resourceId, int proposalId,
             LocalDate date, LocalTime start, LocalTime end,
@@ -262,11 +234,8 @@ public class ConflictDetector {
         }
     }
 
-    // ════════════════════════════════════════════════════════
-    // 8.  releaseProposalBookings
-    //     Mark all bookings for a proposal as RELEASED.
-    //     Returns number of rows updated.
-    // ════════════════════════════════════════════════════════
+    // Releases all bookings for a proposal (sets status='RELEASED'); called on proposal cancellation.
+
     public int releaseProposalBookings(int proposalId) {
         String sql = "{call dbo.sp_ReleaseProposalBookings(?, ?)}";
         try (CallableStatement cs = conn.prepareCall(sql)) {
@@ -341,6 +310,7 @@ public class ConflictDetector {
     // ════════════════════════════════════════════════════════
     // Helper DTO used by checkBatch()
     // ════════════════════════════════════════════════════════
+    // GRASP: Pure Fabrication — DTO for passing booking data to batch validator. Not a domain entity.
     public static class ResourceBookingEntry {
         public final int       resourceId;
         public final String    resourceName;
@@ -357,7 +327,7 @@ public class ConflictDetector {
             end          = e;
         }
     }
-
+    // Returns total hours already booked for a proposal-resource on a given date; used for daily limits.
     public double getTotalBookedHours(int proposalId, int resourceId, LocalDate date) {
         String sql = "SELECT dbo.fn_GetTotalBookedHoursForProposal(?, ?, ?)";
         try (PreparedStatement ps = conn.prepareStatement(sql)) {
@@ -371,11 +341,8 @@ public class ConflictDetector {
         return 0;
     }
 
-    // ════════════════════════════════════════════════════════════
-// 10. canBookResource
-//     Returns true if booking is within daily hour limit.
-//     maxHours = null means no daily limit.
-// ════════════════════════════════════════════════════════════
+    // GoF: Strategy — composite check combining availability + daily hour limit enforcement.
+    // maxHours=null means no daily limit (e.g., for equipment).
     public boolean canBookResource(int resourceId, int proposalId, LocalDate date,
                                    LocalTime start, LocalTime end, Double maxHours) {
         String sql = "SELECT dbo.fn_CanBookResource(?, ?, ?, ?, ?, ?)";

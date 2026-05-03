@@ -1,3 +1,5 @@
+// UC-07: Admin reviews proposal details and makes final Approve/Reject decision.
+
 package com.planora;
 
 import javafx.geometry.Insets;
@@ -8,6 +10,10 @@ import javafx.scene.text.FontWeight;
 import javafx.scene.paint.Color;
 
 import java.sql.*;
+
+// GRASP: Controller + Information Expert — displays full proposal for admin decision.
+// GoF: Observer — sends notification to President after decision via sendNotification().
+// High Cohesion — focused only on the admin's decision view, not listing or budget allocation.
 
 public class AdminProposalDetailView extends VBox {
 
@@ -23,6 +29,7 @@ public class AdminProposalDetailView extends VBox {
     private Button approveBtn;
     private Button rejectBtn;
 
+    // Injects connection, proposal ID, admin user, and back-navigation callback.
     public AdminProposalDetailView(Connection connection, int proposalId, Main.User adminUser, Runnable onBack) {
         this.connection = connection;
         this.proposalId = proposalId;
@@ -34,7 +41,7 @@ public class AdminProposalDetailView extends VBox {
         setStyle("-fx-background-color: #F4F6FB;");
         buildUI();
     }
-
+    // Builds header card, details grid, mentor feedback, and approve/reject decision section.
     private void buildUI() {
         getChildren().clear();
 
@@ -96,12 +103,12 @@ public class AdminProposalDetailView extends VBox {
                     feedbackCard.getChildren().addAll(fbTitle, fbText);
                     getChildren().add(feedbackCard);
                 }
-
+                // Prevents re-approval/re-rejection by tracking decisionMade flag.
                 // Check if already decided
                 if ("APPROVED".equals(currentStatus) || "REJECTED".equals(currentStatus)) {
                     decisionMade = true;
                 }
-
+                // Decision section: status label, admin comments, rejection reason, comment area, approve/reject buttons.v
                 // Admin decision area
                 VBox decisionCard = new VBox(10);
                 decisionCard.setStyle("-fx-background-color: white; -fx-background-radius: 10px; -fx-padding: 20px;");
@@ -161,7 +168,7 @@ public class AdminProposalDetailView extends VBox {
 
                 approveBtn.setOnAction(e -> processDecision("APPROVED", commentArea.getText(), null, commentArea));
                 rejectBtn.setOnAction(e -> processDecision("REJECTED", null, commentArea.getText(), commentArea));
-
+                // Hides buttons after decision to prevent repeated approval or rejection.
                 // Disable if already decided
                 if (decisionMade) {
                     approveBtn.setDisable(true);
@@ -184,6 +191,8 @@ public class AdminProposalDetailView extends VBox {
             getChildren().add(new Label("Error loading proposal: " + e.getMessage()));
         }
     }
+    // GRASP: Creator — updates proposal status to APPROVED or REJECTED, records admin comment.
+    // GoF: Observer — calls sendNotification() to alert President via polling system.
 
     private void processDecision(String newStatus, String adminComment, String rejectionReason, TextArea commentArea) {
         String query = "UPDATE event_proposals SET status = ?, admin_decision = ?, rejection_reason = ? WHERE proposal_id = ?";
@@ -237,7 +246,7 @@ public class AdminProposalDetailView extends VBox {
             alert.showAndWait();
         }
     }
-
+    // GoF: Observer — inserts notification for President; detected by polling Timeline in Main.
     private void sendNotification(String newStatus) {
         String findPresident = """
             SELECT u.user_id FROM users u
@@ -262,7 +271,7 @@ public class AdminProposalDetailView extends VBox {
             }
         } catch (SQLException e) { e.printStackTrace(); }
     }
-
+    // Helper: adds a bold label + value row to the details GridPane.
     private void addDetailRow(GridPane grid, int row, String label, String value) {
         Label lbl = new Label(label);
         lbl.setFont(Font.font("Segoe UI", FontWeight.BOLD, 13));

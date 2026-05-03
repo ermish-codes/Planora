@@ -1,3 +1,4 @@
+// UC-03: President submits new event proposal with multi-day support and resource booking workflow.
 package com.planora;
 
 import javafx.geometry.Insets;
@@ -11,6 +12,11 @@ import java.sql.*;
 import java.time.LocalDate;
 import java.time.LocalTime;
 
+// GRASP: Controller + Creator + Information Expert — coordinates proposal submission workflow.
+// GRASP: Low Coupling — delegates resource booking to ResourceSelectionView and conflict detection to ConflictDetector.
+// GRASP: High Cohesion — focused exclusively on the proposal submission form and workflow.
+// GoF: Observer — notifyMentorOfNewProposal() inserts notification detected by Main's polling Timeline.
+// GRASP: Protected Variations — notification timing (fired on Done, not on submit) is encapsulated here.
 public class SubmitProposalView extends VBox {
 
     private final Connection connection;
@@ -24,11 +30,12 @@ public class SubmitProposalView extends VBox {
     private static final String C_TEXT_MUTED = "#6B7A99";
     private static final String C_BORDER = "#E2E8F5";
 
-    // Store these for notification
+    // Store these for notification — Mentor is notified only when President clicks Done after resource booking.
     private int savedSocietyId;
     private String savedEventName;
     private int savedProposalId;
 
+    // Injects database connection, current President user, and back-navigation callback.
     public SubmitProposalView(Connection connection, Main.User user, Runnable onBack) {
         this.connection = connection;
         this.currentUser = user;
@@ -41,6 +48,7 @@ public class SubmitProposalView extends VBox {
         buildUI();
     }
 
+    // Builds the proposal submission form: Society dropdown, Event Name, Objectives, Start/End Date, Venue, Budget.
     private void buildUI() {
         getChildren().clear();
 
@@ -61,6 +69,7 @@ public class SubmitProposalView extends VBox {
         form.setHgap(16);
         form.setVgap(14);
 
+        // Society dropdown — only active societies where current user is President.
         ComboBox<String> societyCombo = new ComboBox<>();
         loadUserSocieties(societyCombo);
 
@@ -71,6 +80,7 @@ public class SubmitProposalView extends VBox {
         objectivesArea.setPromptText("Event objectives and description");
         objectivesArea.setPrefRowCount(3);
 
+        // Multi-day event support: start and end date pickers.
         DatePicker startDatePicker = new DatePicker(LocalDate.now().plusDays(7));
         DatePicker endDatePicker = new DatePicker(LocalDate.now().plusDays(7));
 
@@ -84,6 +94,7 @@ public class SubmitProposalView extends VBox {
         errorLabel.setTextFill(Color.web("#D93025"));
         errorLabel.setVisible(false);
 
+        // Submit button — validates form, stores context, navigates to resource booking.
         Button submitBtn = new Button("Continue to Resource Selection");
         submitBtn.setStyle(primaryButtonStyle());
         submitBtn.setOnAction(e -> {
@@ -111,10 +122,12 @@ public class SubmitProposalView extends VBox {
                 return;
             }
 
+            // Store context for deferred Mentor notification.
             savedSocietyId = Integer.parseInt(societySelection.split(" - ")[0]);
             savedEventName = eventName;
             double budget = budgetText.isEmpty() ? 0 : Double.parseDouble(budgetText);
 
+            // GRASP: Creator — inserts EventProposal into database and navigates to resource booking.
             submitProposalAndContinue(savedSocietyId, eventName, objectives, startDate, endDate, venue, budget);
             errorLabel.setVisible(false);
         });
@@ -140,6 +153,7 @@ public class SubmitProposalView extends VBox {
         getChildren().addAll(backBtn, titleLabel, formCard);
     }
 
+    // Loads active societies where the current user is the assigned President.
     private void loadUserSocieties(ComboBox<String> combo) {
         String query = "SELECT s.society_id, s.society_name FROM societies s " +
                 "JOIN users u ON s.president_id = u.user_id " +
@@ -154,6 +168,8 @@ public class SubmitProposalView extends VBox {
         } catch (SQLException e) { e.printStackTrace(); }
     }
 
+    // GRASP: Creator — inserts the proposal into the database and navigates to day picker for resource booking.
+    // Mentor notification is deferred until President clicks "Done" after completing resource booking.
     private void submitProposalAndContinue(int societyId, String eventName, String objectives,
                                            LocalDate startDate, LocalDate endDate,
                                            String venue, double budget) {
@@ -184,6 +200,8 @@ public class SubmitProposalView extends VBox {
         }
     }
 
+    // GoF: Observer — sends in-app notification to the assigned Mentor that a new proposal needs review.
+    // Fired when President clicks "Done – Return to Dashboard" after completing the full workflow.
     private void notifyMentorOfNewProposal() {
         String query = "SELECT mentor_id FROM societies WHERE society_id = ?";
         try (PreparedStatement stmt = connection.prepareStatement(query)) {
@@ -203,6 +221,8 @@ public class SubmitProposalView extends VBox {
         } catch (SQLException e) { e.printStackTrace(); }
     }
 
+    // Day picker restricted to event date range; President selects a day and books resources for it.
+    // Done button triggers Mentor notification and returns to dashboard.
     private void showDayPickerForBooking(int proposalId, LocalDate startDate, LocalDate endDate) {
         VBox dayPickerBox = new VBox(20);
         dayPickerBox.setPadding(new Insets(30));
@@ -258,6 +278,7 @@ public class SubmitProposalView extends VBox {
             getChildren().add(resourceView);
         });
 
+        // Done button — fires Mentor notification and returns to dashboard.
         Button doneBtn = new Button("Done – Return to Dashboard");
         doneBtn.setStyle("-fx-background-color: transparent; -fx-text-fill: #1C3461; -fx-font-size: 13px; -fx-cursor: hand;");
         doneBtn.setOnAction(e -> {
@@ -271,14 +292,17 @@ public class SubmitProposalView extends VBox {
         getChildren().add(dayPickerBox);
     }
 
+    // Returns CSS style for surface cards; consistent with all other form views.
     private String surfaceCardStyle() {
         return "-fx-background-color: " + C_SURFACE + "; -fx-background-radius: 10px; -fx-border-color: " + C_BORDER + "; -fx-border-radius: 10px;";
     }
 
+    // Creates drop shadow effect for card depth.
     private DropShadow cardShadow() {
         return new DropShadow(16, 0, 3, Color.web("#000000", 0.07));
     }
 
+    // Creates a bold, muted-colour form field label.
     private Label fieldLabel(String text) {
         Label l = new Label(text);
         l.setFont(Font.font("Segoe UI", FontWeight.BOLD, 12));
@@ -286,6 +310,7 @@ public class SubmitProposalView extends VBox {
         return l;
     }
 
+    // Returns CSS style for primary action buttons.
     private String primaryButtonStyle() {
         return "-fx-background-color: " + C_PRIMARY + "; -fx-text-fill: white; -fx-font-size: 13px; -fx-font-weight: bold; -fx-padding: 12px 24px; -fx-background-radius: 7px; -fx-cursor: hand;";
     }

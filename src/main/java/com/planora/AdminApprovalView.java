@@ -1,3 +1,6 @@
+
+// UC-07: Approve or Reject Proposal — Admin lists RECOMMENDED proposals for final decision
+
 package com.planora;
 
 import javafx.beans.property.SimpleStringProperty;
@@ -9,6 +12,9 @@ import javafx.scene.text.FontWeight;
 import javafx.scene.paint.Color;
 
 import java.sql.*;
+
+// GRASP: Controller — receives admin's system event and coordinates UC-07 workflow.
+// High Cohesion — focused only on listing proposals that need admin approval.
 
 public class AdminApprovalView extends VBox {
 
@@ -26,6 +32,8 @@ public class AdminApprovalView extends VBox {
 
     private TableView<ProposalRow> table;
 
+    // Constructor injects database connection, current admin user, and back-navigation callback.
+
     public AdminApprovalView(Connection connection, Main.User user, Runnable onBack) {
         this.connection = connection;
         this.currentUser = user;
@@ -36,6 +44,7 @@ public class AdminApprovalView extends VBox {
         setStyle("-fx-background-color: " + C_BG + ";");
         buildUI();
     }
+    // Builds the table view: society, event, date, budget, mentor recommendation, status, and action column.
 
     private void buildUI() {
         getChildren().clear();
@@ -92,6 +101,7 @@ public class AdminApprovalView extends VBox {
 
         getChildren().addAll(titleLabel, subLabel, table);
     }
+    // GRASP: Information Expert — knows how to query RECOMMENDED proposals for the admin.
 
     private void loadProposals() {
         table.getItems().clear();
@@ -120,6 +130,9 @@ public class AdminApprovalView extends VBox {
         } catch (SQLException e) { e.printStackTrace(); }
     }
 
+    // GRASP: Low Coupling — delegates the decision-making UI to AdminProposalDetailView.
+    // After decision, refreshes this list via the callback.
+
     private void showProposalDetail(int proposalId) {
         AdminProposalDetailView detailView = new AdminProposalDetailView(
                 connection, proposalId, currentUser,
@@ -133,6 +146,8 @@ public class AdminApprovalView extends VBox {
         getChildren().add(detailView);
         // Back button in detail view will return to this view
     }
+    // GRASP: Pure Fabrication — DTO class to bind database rows to TableView columns.
+    // Not a domain entity — exists purely for view binding.
 
     private static class ProposalRow {
         int proposalId;

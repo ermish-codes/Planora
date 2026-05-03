@@ -1,3 +1,4 @@
+// UC-10: Resource booking view — President selects resources and time slots for a specific event date.
 package com.planora;
 
 import javafx.application.Platform;
@@ -15,6 +16,11 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.*;
 
+// GRASP: Controller + Information Expert — coordinates resource booking workflow with validation.
+// GRASP: Protected Variations — MAX_HOURS map encapsulates daily limits per resource type.
+// GRASP: Low Coupling — depends only on Connection and ConflictDetector; no dashboard knowledge.
+// GoF: Strategy — ConflictDetector provides multiple conflict-checking algorithms (availability, overlap, daily limits).
+// GoF: Facade — saveAllBookingsTransactional() wraps complex stored-procedure calls in a transaction.
 public class ResourceSelectionView extends VBox {
 
     private final Connection       connection;
@@ -36,6 +42,7 @@ public class ResourceSelectionView extends VBox {
     private static final String C_BORDER    = "#E2E8F5";
     private static final String C_MUTED     = "#6B7A99";
 
+    // GRASP: Protected Variations — daily hour limits per resource type. Equipment/stationery have no limit.
     private static final Map<String, Double> MAX_HOURS = Map.of(
             "VENUE", 3.0,
             "LAB", 3.0,
@@ -46,6 +53,7 @@ public class ResourceSelectionView extends VBox {
     private Label             summaryLabel;
     private FlowPane          resourceCardPane;
 
+    // Injects connection, proposal ID, event date, President's user ID, and completion callback.
     public ResourceSelectionView(Connection connection,
                                  int proposalId,
                                  LocalDate eventDate,
@@ -64,6 +72,7 @@ public class ResourceSelectionView extends VBox {
         buildUI();
     }
 
+    // Builds: title + date → resource cards → selected resources summary → Confirm All Bookings button.
     private void buildUI() {
         Label titleLabel = new Label("Select Resources for Event");
         titleLabel.setFont(Font.font("Georgia", FontWeight.BOLD, 20));
@@ -99,6 +108,7 @@ public class ResourceSelectionView extends VBox {
         getChildren().addAll(titleLabel, subLabel, resourceCardPane, summaryBox, confirmBtn);
     }
 
+    // Loads resource cards from database; each card shows name, type, location, and live availability badge.
     private void loadResourceCards() {
         resourceCardPane.getChildren().clear();
         String sql =
@@ -131,6 +141,7 @@ public class ResourceSelectionView extends VBox {
         }
     }
 
+    // Time slot booking dialog with validation: end>start, max 3h duration, daily hour limits, conflict detection.
     private void showTimeSlotDialog(ResourceCard card) {
         List<String> timeSlots = new ArrayList<>();
         for (int h = 8; h <= 20; h++) {
@@ -161,6 +172,7 @@ public class ResourceSelectionView extends VBox {
         startCombo.setPrefWidth(120);
         endCombo.setPrefWidth(120);
 
+        // Live availability label updates as start/end times change.
         Label availLabel = new Label();
         availLabel.setFont(Font.font("Segoe UI", FontWeight.BOLD, 12));
         updateAvailabilityLabel(availLabel, card, "08:00", "09:00");
@@ -208,6 +220,7 @@ public class ResourceSelectionView extends VBox {
 
         Button bookBtn = (Button) dialog.getDialogPane().lookupButton(bookBtnType);
 
+        // Validation on Book: end>start, max 3h, daily hour limits, conflict detection via ConflictDetector.
         bookBtn.addEventFilter(javafx.event.ActionEvent.ACTION, event -> {
             String startStr = startCombo.getValue();
             String endStr   = endCombo.getValue();
@@ -234,7 +247,7 @@ public class ResourceSelectionView extends VBox {
                 return;
             }
 
-            // Daily hour limit check
+            // GRASP: Protected Variations — daily hour limit check using MAX_HOURS map.
             Double maxHours = MAX_HOURS.get(card.resourceType);
             if (maxHours != null) {
                 double alreadyBooked = detector.getTotalBookedHours(proposalId, card.resourceId, eventDate);
@@ -249,6 +262,7 @@ public class ResourceSelectionView extends VBox {
                 }
             }
 
+            // GoF: Strategy — ConflictDetector checks availability, overlap, and conflicts.
             ConflictDetector.ConflictResult cr =
                     detector.checkConflict(card.resourceId, card.resourceName, eventDate, start, end);
             if (!cr.available) {
@@ -275,6 +289,7 @@ public class ResourceSelectionView extends VBox {
         });
     }
 
+    // Handles Confirm All: batch pre-validation → confirmation summary with day totals → transactional save.
     private void handleConfirmAll() {
         if (selectedResources.isEmpty()) {
             showAlert(Alert.AlertType.WARNING, "Please select at least one resource before confirming.");
@@ -297,6 +312,7 @@ public class ResourceSelectionView extends VBox {
             return;
         }
 
+        // Build confirmation summary with day total hours for limited resources.
         StringBuilder summary = new StringBuilder("You are about to confirm the following bookings:\n\n");
         for (ResourceBooking rb : selectedResources) {
             summary.append("  • ").append(rb.card.resourceName)
@@ -321,6 +337,8 @@ public class ResourceSelectionView extends VBox {
         saveAllBookingsTransactional();
     }
 
+    // GoF: Facade — saves all bookings in a single transaction; rolls back ALL if any one fails.
+    // Uses stored procedure via ConflictDetector for atomic check-then-insert with row-level locking.
     private void saveAllBookingsTransactional() {
         boolean originalAutoCommit = true;
         try {
@@ -359,6 +377,7 @@ public class ResourceSelectionView extends VBox {
         }
     }
 
+    // Updates the selected resources summary panel; each booking can be removed individually.
     private void updateSummaryBox() {
         summaryBox.getChildren().clear();
         summaryBox.getChildren().add(summaryLabel);
@@ -390,6 +409,7 @@ public class ResourceSelectionView extends VBox {
         }
     }
 
+    // Shows "No resources selected yet" empty state.
     private void renderEmptySummary() {
         Label empty = new Label("No resources selected yet.");
         empty.setFont(Font.font("Segoe UI", 12));
@@ -397,6 +417,7 @@ public class ResourceSelectionView extends VBox {
         summaryBox.getChildren().add(empty);
     }
 
+    // Updates the live availability label with colour-coded feedback as start/end times change.
     private void updateAvailabilityLabel(Label label, ResourceCard card, String startStr, String endStr) {
         if (startStr == null || endStr == null) return;
         try {
@@ -426,6 +447,7 @@ public class ResourceSelectionView extends VBox {
         }
     }
 
+    // Creates a bold, muted-colour label for form fields.
     private Label boldLabel(String text) {
         Label l = new Label(text);
         l.setFont(Font.font("Segoe UI", FontWeight.BOLD, 12));
@@ -433,6 +455,7 @@ public class ResourceSelectionView extends VBox {
         return l;
     }
 
+    // Shows an alert dialog on the JavaFX Application Thread.
     private void showAlert(Alert.AlertType type, String message) {
         Platform.runLater(() -> {
             Alert a = new Alert(type, message, ButtonType.OK);
@@ -443,6 +466,7 @@ public class ResourceSelectionView extends VBox {
 
     // ── Inner classes ──────────────────────────────────────
 
+    // Visual card for one resource; shows name, type, location, and colour-coded availability badge.
     private class ResourceCard extends VBox {
         final int    resourceId;
         final String resourceName;
@@ -487,6 +511,7 @@ public class ResourceSelectionView extends VBox {
             getChildren().addAll(nameLabel, metaLabel, badge);
         }
 
+        // Returns CSS style for card state: normal (white) or hovered (light blue).
         private String cardStyle(boolean hovered) {
             String bg = hovered ? "#EBF2FF" : C_SURFACE;
             return "-fx-background-color: " + bg + ";" +
@@ -497,6 +522,7 @@ public class ResourceSelectionView extends VBox {
         }
     }
 
+    // Holds a selected resource + time window within the current booking session.
     private static class ResourceBooking {
         final ResourceCard card;
         final LocalTime    start;

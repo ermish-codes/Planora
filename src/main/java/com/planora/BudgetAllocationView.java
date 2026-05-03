@@ -1,3 +1,5 @@
+// UC-09: Admin allocates budget to APPROVED proposals with validation and notification.
+
 package com.planora;
 
 import javafx.beans.property.SimpleStringProperty;
@@ -8,6 +10,11 @@ import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 import javafx.scene.paint.Color;
 import java.sql.*;
+
+// GRASP: Controller + Information Expert — lists APPROVED proposals needing budget allocation.
+// GRASP: Creator — saveAllocation() creates BudgetAllocation records.
+// GoF: Observer — sendNotification() alerts President via polling system.
+// Protected Variations — max budget limit (Rs 200,000) is encapsulated here.
 
 public class BudgetAllocationView extends VBox {
 
@@ -23,7 +30,7 @@ public class BudgetAllocationView extends VBox {
     private static final String C_MUTED = "#6B7A99";
 
     private TableView<ProposalRow> table;
-
+    // Injects database connection and current admin user.
     public BudgetAllocationView(Connection connection, Main.User user) {
         this.connection = connection;
         this.currentUser = user;
@@ -33,7 +40,7 @@ public class BudgetAllocationView extends VBox {
         setStyle("-fx-background-color: " + C_BG + ";");
         buildUI();
     }
-
+    // Builds table: Society, Event, Date, Proposed Budget, Allocation Status, and Allocate action button.
     private void buildUI() {
         getChildren().clear();
 
@@ -98,7 +105,7 @@ public class BudgetAllocationView extends VBox {
 
         getChildren().addAll(titleLabel, subLabel, table);
     }
-
+    // GRASP: Information Expert — queries APPROVED proposals with LEFT JOIN to detect existing allocations.
     private void loadProposals() {
         table.getItems().clear();
         String query = """
@@ -131,7 +138,8 @@ public class BudgetAllocationView extends VBox {
             }
         } catch (SQLException e) { e.printStackTrace(); }
     }
-
+    // GRASP: Information Expert — validates budget amount (positive, max 200k, exceed confirmation).
+    // Uses event.consume() to keep dialog open on validation failure.
     private void showAllocationDialog(ProposalRow row) {
         Dialog<ButtonType> dialog = new Dialog<>();
         dialog.setTitle("Allocate Budget");
@@ -213,6 +221,7 @@ public class BudgetAllocationView extends VBox {
         });
     }
 
+    // GRASP: Creator — inserts BudgetAllocation record and notifies President.
     private void saveAllocation(ProposalRow row, double allocatedAmount) {
         String query = "INSERT INTO budget_allocations (proposal_id, society_id, allocated_amount, approved_by) VALUES (?, ?, ?, ?)";
         try (PreparedStatement stmt = connection.prepareStatement(query)) {
@@ -238,7 +247,7 @@ public class BudgetAllocationView extends VBox {
             alert.showAndWait();
         }
     }
-
+    // GoF: Observer — inserts BUDGET_ALLOCATED notification; detected by polling Timeline in Main.
     private void sendNotification(ProposalRow row) {
         String findPresident = """
             SELECT u.user_id FROM users u
@@ -263,6 +272,7 @@ public class BudgetAllocationView extends VBox {
     }
 
     // ── Data class ──────────────────────────────────────
+    // GRASP: Pure Fabrication — DTO binding query results to TableView rows. Not a domain entity.
     private static class ProposalRow {
         int proposalId;
         String eventName;

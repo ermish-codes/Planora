@@ -11,6 +11,10 @@ import javafx.scene.effect.DropShadow;
 import javafx.scene.shape.Rectangle;
 import java.sql.*;
 
+// GRASP: Controller — central hub routing admin system events to specialized sub-views.
+// GRASP: High Cohesion — each toggle delegates to a dedicated view class.
+// GoF: Facade — showProposalsView(), showBudgetView(), showResourceView() encapsulate sub-view creation.
+
 public class AdminDashboard extends VBox {
 
     private final Main mainApp;
@@ -33,6 +37,8 @@ public class AdminDashboard extends VBox {
     private VBox tableCard;
     private Label tableLabel;
 
+    // Injects Main reference, admin user, and database connection.
+
     public AdminDashboard(Main mainApp, Main.User user, Connection connection) {
         this.mainApp = mainApp;
         this.currentUser = user;
@@ -45,6 +51,7 @@ public class AdminDashboard extends VBox {
         buildUI();
     }
 
+    // Builds greet card → grouped filter toggles (Society, Proposal, Resources) → data table.
     private void buildUI() {
         getChildren().clear();
 
@@ -110,6 +117,7 @@ public class AdminDashboard extends VBox {
         );
 
         // Listener – same as before
+        // GRASP: Controller — routes toggle selection to the correct view.
         filterGroup.selectedToggleProperty().addListener((obs, old, newVal) -> {
             if (newVal != null) {
                 String filter = ((ToggleButton) newVal).getText();
@@ -148,11 +156,15 @@ public class AdminDashboard extends VBox {
         getChildren().addAll(greetCard, filterSections, tableCard);
     }
 
+    // Switches tableCard to display the society registration table.
+
     private void showSocietyView() {
         tableLabel.setText("Society Registrations");
         tableCard.getChildren().clear();
         tableCard.getChildren().addAll(tableLabel, societyTable);
     }
+
+    // UC-15: Displays flagged budget-overrun events with visual chart popup.
 
     private void showFlaggedView() {
         tableLabel.setText("🚩 Flagged Events - Budget Violations");
@@ -160,6 +172,8 @@ public class AdminDashboard extends VBox {
         tableCard.getChildren().addAll(tableLabel, flaggedTable);
         loadFlaggedEvents();
     }
+
+    // Creates a styled toggle button; selected = filled blue, unselected = outlined.
 
     private ToggleButton createFilterTab(String text) {
         ToggleButton btn = new ToggleButton(text);
@@ -203,7 +217,10 @@ public class AdminDashboard extends VBox {
         return btn;
     }
 
-    // ========== SOCIETY TABLE (Original - Unchanged) ==========
+    // ========== SOCIETY TABLE () ==========
+
+    // UC-02: Society table with name, description, president, mentor, status, and Activate/Deactivate actions.
+
     private TableView<Main.Society> createSocietyTable() {
         TableView<Main.Society> table = new TableView<>();
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
@@ -266,6 +283,8 @@ public class AdminDashboard extends VBox {
     }
 
     // ========== FLAGGED EVENTS TABLE (UC-15) ==========
+    // UC-15: Flagged events table — budget, actual, overrun columns with red-highlighted overrun values.
+
     private TableView<FlaggedEvent> createFlaggedTable() {
         TableView<FlaggedEvent> table = new TableView<>();
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
@@ -324,6 +343,8 @@ public class AdminDashboard extends VBox {
         return table;
     }
 
+    // GRASP: Information Expert — queries FLAGGED events with expense and budget data.
+
     private void loadFlaggedEvents() {
         flaggedTable.getItems().clear();
 
@@ -363,6 +384,7 @@ public class AdminDashboard extends VBox {
     }
 
     // ========== FLAGGED EVENT DETAIL POPUP WITH CHART ==========
+    // Displays flagged event popup with horizontal bar chart comparing budget vs actual vs overrun.
     private void showFlaggedEventDetail(FlaggedEvent fe) {
         Dialog<Void> dialog = new Dialog<>();
         dialog.setTitle("Flagged Event Details");
@@ -397,32 +419,77 @@ public class AdminDashboard extends VBox {
         addDetailRow(detailsGrid, 7, "📊 Overrun %", String.format("%.1f%%", fe.overrunPercentage));
 
         // Horizontal Bar Chart
-        VBox chartBox = new VBox(10);
-        chartBox.setPadding(new Insets(15));
+        VBox chartBox = new VBox(12);
+        chartBox.setPadding(new Insets(20));
         chartBox.setStyle("-fx-background-color: #F9FAFB; -fx-background-radius: 8px;");
 
         Label chartTitle = new Label("📊 Budget Utilization Chart");
         chartTitle.setFont(Font.font("Segoe UI", FontWeight.BOLD, 14));
 
+        // Determine max value for proportional scaling
+        double maxValue = Math.max(fe.approvedBudget, fe.actualAmount);
+
         // Budget bar
-        Label budgetBarLabel = new Label("Budget:  Rs " + String.format("%,.2f", fe.approvedBudget));
-        budgetBarLabel.setFont(Font.font("Segoe UI", 12));
-        HBox budgetBar = createBar(fe.approvedBudget, fe.approvedBudget, C_PRIMARY);
+        Label budgetBarLabel = new Label("Budget:");
+        budgetBarLabel.setFont(Font.font("Segoe UI", FontWeight.BOLD, 12));
+        Label budgetAmountLabel = new Label("Rs " + String.format("%,.2f", fe.approvedBudget));
+        budgetAmountLabel.setFont(Font.font("Segoe UI", 12));
+        budgetAmountLabel.setTextFill(Color.web(C_PRIMARY));
+        HBox budgetBar = createBar(fe.approvedBudget, maxValue, C_PRIMARY);
+        Label budgetPct = new Label(String.format("(%.0f%% of total)",
+                maxValue > 0 ? (fe.approvedBudget / maxValue) * 100 : 0));
+        budgetPct.setFont(Font.font("Segoe UI", 10));
+        budgetPct.setTextFill(Color.web(C_TEXT_MUTED));
+
+        VBox budgetSection = new VBox(4);
+        budgetSection.getChildren().addAll(budgetBarLabel, budgetAmountLabel, budgetBar, budgetPct);
+
+        // Separator
+        Separator sep1 = new Separator();
+        sep1.setStyle("-fx-background-color: #E2E8F5;");
 
         // Actual bar
-        Label actualBarLabel = new Label("Actual:  Rs " + String.format("%,.2f", fe.actualAmount));
-        actualBarLabel.setFont(Font.font("Segoe UI", 12));
-        HBox actualBar = createBar(fe.actualAmount, fe.approvedBudget, fe.actualAmount > fe.approvedBudget ? C_DANGER : C_SUCCESS);
+        Label actualBarLabel = new Label("Actual Spent:");
+        actualBarLabel.setFont(Font.font("Segoe UI", FontWeight.BOLD, 12));
+        Label actualAmountLabel = new Label("Rs " + String.format("%,.2f", fe.actualAmount));
+        actualAmountLabel.setFont(Font.font("Segoe UI", 12));
+        actualAmountLabel.setTextFill(Color.web(fe.actualAmount > fe.approvedBudget ? C_DANGER : C_SUCCESS));
+        HBox actualBar = createBar(fe.actualAmount, maxValue,
+                fe.actualAmount > fe.approvedBudget ? C_DANGER : C_SUCCESS);
+        Label actualPct = new Label(String.format("(%.0f%% of total)%s",
+                maxValue > 0 ? (fe.actualAmount / maxValue) * 100 : 0,
+                fe.actualAmount > fe.approvedBudget ? " ⚠ Over Budget" : ""));
+        actualPct.setFont(Font.font("Segoe UI", 10));
+        actualPct.setTextFill(Color.web(fe.actualAmount > fe.approvedBudget ? C_DANGER : C_TEXT_MUTED));
 
-        // Overrun bar (only if overrun)
+        VBox actualSection = new VBox(4);
+        actualSection.getChildren().addAll(actualBarLabel, actualAmountLabel, actualBar, actualPct);
+
+        chartBox.getChildren().addAll(chartTitle, sep1, budgetSection, new Separator(), actualSection);
+
+        // Overrun section (only if overrun exists)
         if (fe.overrunAmount > 0) {
-            Label overrunBarLabel = new Label("Overrun: Rs " + String.format("%,.2f", fe.overrunAmount));
-            overrunBarLabel.setFont(Font.font("Segoe UI", 12));
-            overrunBarLabel.setTextFill(Color.web(C_DANGER));
-            HBox overrunBar = createBar(fe.overrunAmount, fe.approvedBudget, C_DANGER);
-            chartBox.getChildren().addAll(chartTitle, budgetBarLabel, budgetBar, actualBarLabel, actualBar, overrunBarLabel, overrunBar);
-        } else {
-            chartBox.getChildren().addAll(chartTitle, budgetBarLabel, budgetBar, actualBarLabel, actualBar);
+            Separator sep2 = new Separator();
+            sep2.setStyle("-fx-background-color: #E2E8F5;");
+
+            VBox overrunBox = new VBox(10);
+            overrunBox.setPadding(new Insets(12));
+            overrunBox.setStyle("-fx-background-color: #FFF5F5; -fx-background-radius: 6px; -fx-border-color: #FFD5D5; -fx-border-radius: 6px;");
+
+            Label overrunLabel = new Label("⚠ Overrun Details");
+            overrunLabel.setFont(Font.font("Segoe UI", FontWeight.BOLD, 13));
+            overrunLabel.setTextFill(Color.web(C_DANGER));
+
+            Label overrunAmountLabel = new Label("Amount: Rs " + String.format("%,.2f", fe.overrunAmount));
+            overrunAmountLabel.setFont(Font.font("Segoe UI", 12));
+            overrunAmountLabel.setTextFill(Color.web(C_DANGER));
+
+            Label overrunPctLabel = new Label("Percentage: " + String.format("%.1f%%", fe.overrunPercentage));
+            overrunPctLabel.setFont(Font.font("Segoe UI", 12));
+            overrunPctLabel.setTextFill(Color.web(C_DANGER));
+
+            overrunBox.getChildren().addAll(overrunLabel, overrunAmountLabel, overrunPctLabel);
+            chartBox.getChildren().addAll(sep2, overrunBox);
         }
 
         // Legend
@@ -457,27 +524,44 @@ public class AdminDashboard extends VBox {
         dialog.getDialogPane().setPrefWidth(650);
         dialog.showAndWait();
     }
+    // Creates a proportional horizontal bar for budget utilization chart.
 
     private HBox createBar(double value, double total, String color) {
         HBox bar = new HBox();
-        bar.setPrefHeight(22);
+        bar.setPrefHeight(28);
+        bar.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
 
         double percentage = total > 0 ? (value / total) * 100 : 0;
         percentage = Math.min(percentage, 100);
 
-        Rectangle fill = new Rectangle(percentage * 4, 22);
+        // Max bar width = 400px, scaled proportionally
+        double maxBarWidth = 400;
+        double barWidth = (percentage / 100.0) * maxBarWidth;
+        barWidth = Math.max(barWidth, 10); // Minimum 10px so small values are visible
+
+        Rectangle fill = new Rectangle(barWidth, 28);
         fill.setFill(Color.web(color));
-        fill.setArcWidth(4);
-        fill.setArcHeight(4);
+        fill.setArcWidth(6);
+        fill.setArcHeight(6);
 
-        Label percentLabel = new Label(String.format(" %.0f%%", percentage));
-        percentLabel.setFont(Font.font("Segoe UI", FontWeight.BOLD, 11));
-        percentLabel.setTextFill(Color.web(color));
+        // Percentage label inside the bar (for approved budget) or after it (for overrun)
+        Label percentLabel;
+        if (value <= total) {
+            // Normal case: label after the bar
+            percentLabel = new Label(String.format("  %.1f%%", percentage));
+            percentLabel.setFont(Font.font("Segoe UI", FontWeight.BOLD, 12));
+            percentLabel.setTextFill(Color.web(color));
+            bar.getChildren().addAll(fill, percentLabel);
+        } else {
+            // Overrun case: bar shows full budget, label shows overrun
+            percentLabel = new Label(String.format("  %.1f%% (OVER BUDGET)", percentage));
+            percentLabel.setFont(Font.font("Segoe UI", FontWeight.BOLD, 12));
+            percentLabel.setTextFill(Color.web(C_DANGER));
+            bar.getChildren().addAll(fill, percentLabel);
+        }
 
-        bar.getChildren().addAll(fill, percentLabel);
         return bar;
     }
-
     private HBox legendItem(String color, String label) {
         HBox item = new HBox(8);
         Rectangle box = new Rectangle(14, 14);
@@ -501,7 +585,8 @@ public class AdminDashboard extends VBox {
         grid.add(val, 1, row);
     }
 
-    // ========== ORIGINAL METHODS (Unchanged) ==========
+
+    // GRASP: Information Expert — loads societies filtered by status; optionally filtered.
     private void loadSocieties(String statusFilter) {
         societyTable.getItems().clear();
         String query = """
@@ -530,7 +615,7 @@ public class AdminDashboard extends VBox {
             }
         } catch (SQLException e) { e.printStackTrace(); }
     }
-
+    // GRASP: Creator — activates a pending society, generates default credentials for president/mentor.
     private void activateSociety(Main.Society society) {
         Alert confirm = new Alert(Alert.AlertType.CONFIRMATION,
                 "Activate \"" + society.name + "\"?", ButtonType.YES, ButtonType.NO);
@@ -554,7 +639,7 @@ public class AdminDashboard extends VBox {
             }
         });
     }
-
+    // Deactivates a society; warns if active proposals exist before proceeding.
     private void confirmDeactivate(Main.Society society) {
         int activeProposals = countActiveProposals(society.id);
         String message = "Deactivate \"" + society.name + "\"?";
@@ -584,7 +669,7 @@ public class AdminDashboard extends VBox {
         } catch (SQLException e) { e.printStackTrace(); }
         return 0;
     }
-
+    // GoF: Observer — inserts notifications for both president and mentor on society status change.
     private void notifySocietyUsers(int societyId, String message) {
         try (PreparedStatement stmt = connection.prepareStatement(
                 "INSERT INTO notifications (recipient_id, message) SELECT president_id, ? FROM societies WHERE society_id = ? UNION SELECT mentor_id, ? FROM societies WHERE society_id = ?")) {
@@ -593,7 +678,7 @@ public class AdminDashboard extends VBox {
             stmt.executeUpdate();
         } catch (SQLException e) { e.printStackTrace(); }
     }
-
+    // Refreshes the current table view based on the selected toggle filter.
     private void refreshCurrentFilter() {
         ToggleButton selected = (ToggleButton) filterGroup.getSelectedToggle();
         if (selected != null) {
@@ -608,7 +693,7 @@ public class AdminDashboard extends VBox {
         a.setHeaderText(null);
         a.showAndWait();
     }
-
+    // Colour-coded status badge: green=ACTIVE, orange=PENDING, red=INACTIVE/FROZEN, dark red=FLAGGED.
     private Label statusBadge(String status) {
         Label badge = new Label(status);
         badge.setFont(Font.font("Segoe UI", FontWeight.BOLD, 11));
@@ -632,6 +717,7 @@ public class AdminDashboard extends VBox {
     }
 
     // ========== FLAGGED EVENT DATA CLASS ==========
+    // GRASP: Pure Fabrication — DTO binding flagged-event query results to table rows.
     private static class FlaggedEvent {
         int proposalId;
         String eventName;
@@ -644,7 +730,7 @@ public class AdminDashboard extends VBox {
         double overrunPercentage;
         String expenseBreakdown;
     }
-
+    // GRASP: Controller/Indirection — delegates to AdminApprovalView for UC-07 approval workflow.
     private void showProposalsView() {
         tableLabel.setText("Proposals Awaiting Approval");
         tableCard.getChildren().clear();
@@ -658,14 +744,14 @@ public class AdminDashboard extends VBox {
         });
         tableCard.getChildren().add(approvalView);
     }
-
+    // GRASP: Controller/Indirection — delegates to BudgetAllocationView for UC-09 budget workflow.
     private void showBudgetView() {
         tableLabel.setText("Budget Allocation");
         tableCard.getChildren().clear();
         BudgetAllocationView budgetView = new BudgetAllocationView(connection, currentUser);
         tableCard.getChildren().addAll(tableLabel, budgetView);
     }
-
+    // GRASP: Controller/Indirection — delegates to ResourceInventoryView for UC-11 resource management.
     private void showResourceView() {
         tableLabel.setText("Manage Resources");
         tableCard.getChildren().clear();

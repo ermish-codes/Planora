@@ -1,3 +1,4 @@
+// Proposal detail view — shared by Mentor (with feedback form) and President (read-only).
 package com.planora;
 
 import javafx.geometry.Insets;
@@ -10,6 +11,10 @@ import java.sql.*;
 import java.time.LocalDate;
 import java.util.*;
 
+// GRASP: Information Expert + Controller — knows how to display full proposal lifecycle.
+// GRASP: Protected Variations — feedback form visibility controlled by isMentor flag.
+// GoF: Observer — sendStatusNotifications() dispatches alerts to Admin or President.
+// GRASP: Low Coupling — depends only on Connection and proposal ID; no dashboard knowledge.
 public class ProposalDetailView extends VBox {
 
     private final Connection connection;
@@ -17,6 +22,7 @@ public class ProposalDetailView extends VBox {
     private final boolean isMentor;
     private final Runnable onBack;
 
+    // isMentor=true → shows feedback form; isMentor=false → read-only view for President.
     public ProposalDetailView(Connection connection, int proposalId, boolean isMentor, Runnable onBack) {
         this.connection = connection;
         this.proposalId = proposalId;
@@ -30,6 +36,7 @@ public class ProposalDetailView extends VBox {
         buildUI();
     }
 
+    // Builds: header card → date range → details grid → objectives → mentor/admin feedback → resources by date.
     private void buildUI() {
         getChildren().clear();
 
@@ -104,7 +111,7 @@ public class ProposalDetailView extends VBox {
                 objText.setFont(Font.font("Segoe UI", 13));
                 objectivesCard.getChildren().addAll(objTitle, objText);
 
-                // Mentor Feedback (if exists)
+                // Yellow card showing mentor's recommendation text; displayed when feedback exists.
                 String mentorFeedback = rs.getString("mentor_feedback");
                 if (mentorFeedback != null && !mentorFeedback.isEmpty()) {
                     VBox feedbackCard = new VBox(10);
@@ -117,7 +124,7 @@ public class ProposalDetailView extends VBox {
                     feedbackCard.getChildren().addAll(feedbackTitle, feedbackText);
                     getChildren().add(feedbackCard);
                 }
-                // Admin Decision (visible to president)
+                // Blue card showing admin's decision comment; visible to President after admin acts.
                 String adminDecision = rs.getString("admin_decision");
                 if (adminDecision != null && !adminDecision.isEmpty()) {
                     VBox adminCard = new VBox(10);
@@ -131,6 +138,7 @@ public class ProposalDetailView extends VBox {
                     getChildren().add(adminCard);
                 }
 
+                // Red card showing rejection justification; visible when proposal status is REJECTED.
                 String rejectionReason = rs.getString("rejection_reason");
                 if (rejectionReason != null && !rejectionReason.isEmpty()) {
                     VBox rejectCard = new VBox(10);
@@ -144,7 +152,7 @@ public class ProposalDetailView extends VBox {
                     getChildren().add(rejectCard);
                 }
 
-                // Resources Booked by Date
+                // Groups resource bookings by date; each date shows booked resources with time slots.
                 VBox resourcesByDateCard = new VBox(15);
                 resourcesByDateCard.setStyle("-fx-background-color: white; -fx-background-radius: 10px; -fx-padding: 20px;");
                 Label resTitle = new Label("📦 Booked Resources by Date");
@@ -220,7 +228,8 @@ public class ProposalDetailView extends VBox {
 
                 getChildren().addAll(headerCard, dateCard, detailsGrid, objectivesCard, resourcesByDateCard);
 
-                // Mentor Feedback Input Section
+                // Shown only when isMentor=true AND status is PENDING_MENTOR_REVIEW or MODIFICATION_REQUESTED.
+                // Prevents re-review of already-decided proposals.
                 if (isMentor) {
                     String currentStatus = rs.getString("status");
                     if (currentStatus.equals("PENDING_MENTOR_REVIEW") || currentStatus.equals("MODIFICATION_REQUESTED")) {
@@ -256,6 +265,7 @@ public class ProposalDetailView extends VBox {
         }
     }
 
+    // Helper: adds a bold label + value row to the details GridPane.
     private void addDetailRow(GridPane grid, int row, String label, String value) {
         Label lbl = new Label(label);
         lbl.setFont(Font.font("Segoe UI", FontWeight.BOLD, 13));
@@ -267,6 +277,7 @@ public class ProposalDetailView extends VBox {
         grid.add(val, 1, row);
     }
 
+    // Colour-coded badge: green=APPROVED/RECOMMENDED, orange=PENDING, red=MODIFICATION, grey=REJECTED/CANCELLED.
     private Label statusBadge(String status) {
         Label badge = new Label(status);
         badge.setFont(Font.font("Segoe UI", FontWeight.BOLD, 11));
@@ -286,6 +297,7 @@ public class ProposalDetailView extends VBox {
         return badge;
     }
 
+    // Updates proposal status and mentor feedback; triggers notification dispatch via sendStatusNotifications().
     private void updateStatus(String status, String feedback) {
         String query = "UPDATE event_proposals SET status = ?, mentor_feedback = ? WHERE proposal_id = ?";
         try (PreparedStatement stmt = connection.prepareStatement(query)) {
@@ -311,6 +323,8 @@ public class ProposalDetailView extends VBox {
         }
     }
 
+    // GoF: Observer — inserts notifications for Admin (RECOMMENDED) or President (MODIFICATION_REQUESTED).
+    // Detected by Main's polling Timeline and displayed as system tray popups.
     private void sendStatusNotifications(String status) {
         // Get proposal and society info
         String infoQuery = "SELECT p.event_name, p.society_id, s.president_id, s.mentor_id " +

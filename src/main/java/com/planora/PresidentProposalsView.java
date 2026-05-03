@@ -1,3 +1,4 @@
+// President's "My Proposals" tracking view — shows all submitted proposals with status, budget, and details.
 package com.planora;
 
 import javafx.beans.property.SimpleStringProperty;
@@ -10,6 +11,10 @@ import javafx.scene.paint.Color;
 import java.sql.*;
 import javafx.scene.control.Tooltip;
 
+// GRASP: Controller + Information Expert — displays President's own proposals with status tracking.
+// GRASP: Low Coupling — depends only on Connection and User; no knowledge of other dashboards.
+// GRASP: High Cohesion — focused only on displaying submitted proposals for the current President.
+// GoF: Observer — allocated budget column visually highlights shortfalls with red colour and tooltip.
 public class PresidentProposalsView extends VBox {
 
     private final Connection connection;
@@ -27,6 +32,7 @@ public class PresidentProposalsView extends VBox {
 
     private TableView<ProposalRow> table;
 
+    // Injects database connection, current President user, and back-navigation callback.
     public PresidentProposalsView(Connection connection, Main.User user, Runnable onBack) {
         this.connection = connection;
         this.currentUser = user;
@@ -38,6 +44,7 @@ public class PresidentProposalsView extends VBox {
         buildUI();
     }
 
+    // Builds table: Event, Society, Date, Est. Budget, Allocated (with colour coding), Status, View Details.
     private void buildUI() {
         getChildren().clear();
 
@@ -65,6 +72,7 @@ public class PresidentProposalsView extends VBox {
         TableColumn<ProposalRow, String> budgetCol = new TableColumn<>("Est. Budget");
         budgetCol.setCellValueFactory(d -> new SimpleStringProperty("Rs " + d.getValue().estimatedBudget));
 
+        // GoF: Observer — allocated column shows red bold + tooltip when allocated < estimated.
         TableColumn<ProposalRow, String> allocatedCol = new TableColumn<>("Allocated");
         allocatedCol.setCellValueFactory(d -> {
             ProposalRow r = d.getValue();
@@ -97,6 +105,7 @@ public class PresidentProposalsView extends VBox {
             }
         });
 
+        // Colour-coded status badge: green=APPROVED/RECOMMENDED, orange=PENDING, red=MODIFICATION/REJECTED/CANCELLED/FLAGGED.
         TableColumn<ProposalRow, String> statusCol = new TableColumn<>("Status");
         statusCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().status));
         statusCol.setCellFactory(col -> new TableCell<>() {
@@ -145,6 +154,7 @@ public class PresidentProposalsView extends VBox {
         getChildren().addAll(backBtn, title, table);
     }
 
+    // GRASP: Information Expert — queries all proposals submitted by the current President.
     private void loadProposals() {
         table.getItems().clear();
         String query = """
@@ -174,6 +184,8 @@ public class PresidentProposalsView extends VBox {
         } catch (SQLException e) { e.printStackTrace(); }
     }
 
+    // Opens detail view with isMentor=false — displays all info without feedback form.
+    // President can see mentor comments, admin decisions, rejection reasons, and booked resources.
     private void showProposalDetails(int proposalId) {
         // Use the existing ProposalDetailView (mentor view) but without the feedback form.
         // We pass isMentor = false so the feedback section is hidden.
@@ -185,6 +197,7 @@ public class PresidentProposalsView extends VBox {
         getChildren().add(detailView);
     }
 
+    // Colour-coded status badge: green=positive, orange=pending, red=negative/problem states.
     private Label statusBadge(String status) {
         Label badge = new Label(status);
         badge.setFont(Font.font("Segoe UI", FontWeight.BOLD, 11));
@@ -198,7 +211,7 @@ public class PresidentProposalsView extends VBox {
         return badge;
     }
 
-    // ── Data class ──────────────────────────────────────
+    // GRASP: Pure Fabrication — DTO binding query results to TableView rows. Not a domain entity.
     private static class ProposalRow {
         int proposalId;
         String eventName;

@@ -1,3 +1,4 @@
+// UC-06: Mentor reviews pending proposals with deadline tracking and colour-coded urgency.
 package com.planora;
 
 import javafx.beans.property.SimpleStringProperty;
@@ -11,6 +12,12 @@ import java.sql.*;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
 
+// GRASP: Controller + Information Expert — lists proposals for Mentor review with deadline warnings.
+// GRASP: Low Coupling — depends only on Connection and User; no knowledge of Admin/President dashboards.
+// GRASP: High Cohesion — focused only on listing mentor-assigned proposals with deadline tracking.
+// GoF: Observer (Visual) — row colours change from green→yellow→red as deadlines approach/expire.
+// GoF: Strategy — filter tabs (Pending, Reviewed, All) switch between different query strategies.
+// GRASP: Protected Variations — deadline thresholds (3 and 5 days) encapsulated in getDeadlineText().
 public class ReviewProposalsView extends VBox {
 
     private final Connection connection;
@@ -28,6 +35,7 @@ public class ReviewProposalsView extends VBox {
     private TableView<PendingProposal> table;
     private ToggleGroup filterGroup;
 
+    // Injects database connection, current Mentor user, and back-navigation callback.
     public ReviewProposalsView(Connection connection, Main.User user, Runnable onBack) {
         this.connection = connection;
         this.currentUser = user;
@@ -40,6 +48,7 @@ public class ReviewProposalsView extends VBox {
         buildUI();
     }
 
+    // Builds: back button → title + instruction → filter tabs → table with deadline column and colour-coded rows.
     private void buildUI() {
         getChildren().clear();
 
@@ -55,7 +64,7 @@ public class ReviewProposalsView extends VBox {
         instructionLabel.setFont(Font.font("Segoe UI", 12));
         instructionLabel.setTextFill(Color.GRAY);
 
-        // Filter Tabs
+        // GoF: Strategy — three filter tabs represent different query strategies for loading proposals.
         HBox filterBar = new HBox(8);
         filterBar.setAlignment(javafx.geometry.Pos.CENTER_LEFT);
 
@@ -69,6 +78,7 @@ public class ReviewProposalsView extends VBox {
 
         filterBar.getChildren().addAll(pendingBtn, reviewedBtn, allBtn);
 
+        // Filter change → reload proposals with the selected strategy.
         filterGroup.selectedToggleProperty().addListener((obs, old, newVal) -> {
             if (newVal != null) {
                 String filter = ((ToggleButton) newVal).getText();
@@ -81,7 +91,7 @@ public class ReviewProposalsView extends VBox {
         table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY);
         table.setPrefHeight(400);
 
-        // Deadline Warning Column
+        // GoF: Observer (Visual) — deadline column shows ✅ new, ⏰ approaching, ⚠ overdue with colour coding.
         TableColumn<PendingProposal, String> deadlineCol = new TableColumn<>("Deadline");
         deadlineCol.setCellValueFactory(d -> {
             PendingProposal p = d.getValue();
@@ -115,6 +125,7 @@ public class ReviewProposalsView extends VBox {
         TableColumn<PendingProposal, String> budgetCol = new TableColumn<>("Budget");
         budgetCol.setCellValueFactory(d -> new SimpleStringProperty("Rs " + d.getValue().budget));
 
+        // Colour-coded status badge: green=APPROVED/RECOMMENDED, orange=PENDING, red=MODIFICATION, grey=REJECTED/CANCELLED.
         TableColumn<PendingProposal, String> statusCol = new TableColumn<>("Status");
         statusCol.setCellValueFactory(d -> new SimpleStringProperty(d.getValue().status));
         statusCol.setCellFactory(col -> new TableCell<>() {
@@ -147,7 +158,7 @@ public class ReviewProposalsView extends VBox {
 
         table.getColumns().addAll(deadlineCol, societyCol, eventCol, dateCol, budgetCol, statusCol, actionCol);
 
-        // Row color coding
+        // GoF: Observer (Visual) — row colours: green=new (<3 days), yellow=approaching (3-5 days), red=overdue (>5 days).
         table.setRowFactory(tv -> new TableRow<>() {
             @Override
             protected void updateItem(PendingProposal item, boolean empty) {
@@ -169,7 +180,7 @@ public class ReviewProposalsView extends VBox {
             }
         });
 
-        // Double-click handler
+        // Double-click handler — opens ProposalDetailView for the Mentor to review and submit recommendation.
         table.setRowFactory(tv -> {
             TableRow<PendingProposal> row = new TableRow<>();
             row.setOnMouseClicked(event -> {
@@ -178,7 +189,7 @@ public class ReviewProposalsView extends VBox {
                     showProposalDetail(p.proposalId);
                 }
             });
-            // Apply same coloring
+            // Apply same colour coding to double-click rows.
             row.itemProperty().addListener((obs, old, item) -> {
                 if (item == null) {
                     row.setStyle("");
@@ -203,6 +214,7 @@ public class ReviewProposalsView extends VBox {
         getChildren().addAll(backBtn, titleLabel, instructionLabel, filterBar, table);
     }
 
+    // Creates a styled toggle button for the filter bar; selected = filled blue, unselected = outlined.
     private ToggleButton createFilterTab(String text) {
         ToggleButton btn = new ToggleButton(text);
         btn.setToggleGroup(filterGroup);
@@ -245,6 +257,7 @@ public class ReviewProposalsView extends VBox {
         return btn;
     }
 
+    // GoF: Strategy — loads proposals based on selected filter (Pending, Reviewed, or All).
     private void loadProposals(String filter) {
         table.getItems().clear();
 
@@ -292,6 +305,7 @@ public class ReviewProposalsView extends VBox {
         } catch (SQLException e) { e.printStackTrace(); }
     }
 
+    // Returns deadline status: ✅ X days left (new), ⏰ X days left (approaching), ⚠ Overdue (X days), — for non-pending.
     private String getDeadlineText(LocalDate submittedDate, String status) {
         if (!status.equals("PENDING_MENTOR_REVIEW") || submittedDate == null) return "—";
 
@@ -303,6 +317,7 @@ public class ReviewProposalsView extends VBox {
         else return "✅ " + daysLeft + " days left";
     }
 
+    // Navigates to ProposalDetailView for the Mentor to review and submit a recommendation (UC-06).
     private void showProposalDetail(int proposalId) {
         ProposalDetailView detailView = new ProposalDetailView(connection, proposalId, true, () -> {
             getChildren().clear();
@@ -312,11 +327,13 @@ public class ReviewProposalsView extends VBox {
         getChildren().add(detailView);
     }
 
+    // Returns the currently selected filter text for restoring state after navigation.
     private String getCurrentFilter() {
         ToggleButton selected = (ToggleButton) filterGroup.getSelectedToggle();
         return selected != null ? selected.getText() : "📋 Pending Review";
     }
 
+    // Colour-coded status badge: green=APPROVED/RECOMMENDED, orange=PENDING, red=MODIFICATION, grey=REJECTED/CANCELLED.
     private Label statusBadge(String status) {
         Label badge = new Label(status);
         badge.setFont(Font.font("Segoe UI", FontWeight.BOLD, 11));
@@ -331,6 +348,7 @@ public class ReviewProposalsView extends VBox {
         return badge;
     }
 
+    // GRASP: Pure Fabrication — DTO binding query results to TableView rows. Not a domain entity.
     private static class PendingProposal {
         int proposalId;
         String eventName;
