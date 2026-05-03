@@ -16,6 +16,13 @@ public class AdminProposalDetailView extends VBox {
     private final Main.User adminUser;
     private final Runnable onBack;
 
+    // Track if decision already made
+    private boolean decisionMade = false;
+    private Label decisionStatusLabel;
+    private HBox buttonRow;
+    private Button approveBtn;
+    private Button rejectBtn;
+
     public AdminProposalDetailView(Connection connection, int proposalId, Main.User adminUser, Runnable onBack) {
         this.connection = connection;
         this.proposalId = proposalId;
@@ -48,6 +55,8 @@ public class AdminProposalDetailView extends VBox {
             stmt.setInt(1, proposalId);
             ResultSet rs = stmt.executeQuery();
             if (rs.next()) {
+                String currentStatus = rs.getString("status");
+
                 // Header
                 VBox headerCard = new VBox(10);
                 headerCard.setStyle("-fx-background-color: white; -fx-background-radius: 10px; -fx-padding: 25px;");
@@ -72,7 +81,7 @@ public class AdminProposalDetailView extends VBox {
                 addDetailRow(detailsGrid, 0, "📅 Date", rs.getDate("proposed_date") != null ? rs.getDate("proposed_date").toString() : "N/A");
                 addDetailRow(detailsGrid, 1, "📍 Venue", rs.getString("venue"));
                 addDetailRow(detailsGrid, 2, "💰 Estimated Budget", "Rs " + rs.getDouble("estimated_budget"));
-                addDetailRow(detailsGrid, 3, "📊 Status", rs.getString("status"));
+                addDetailRow(detailsGrid, 3, "📊 Status", currentStatus);
 
                 // Mentor Feedback
                 String mentorFeedback = rs.getString("mentor_feedback");
@@ -88,28 +97,85 @@ public class AdminProposalDetailView extends VBox {
                     getChildren().add(feedbackCard);
                 }
 
+                // Check if already decided
+                if ("APPROVED".equals(currentStatus) || "REJECTED".equals(currentStatus)) {
+                    decisionMade = true;
+                }
+
                 // Admin decision area
                 VBox decisionCard = new VBox(10);
                 decisionCard.setStyle("-fx-background-color: white; -fx-background-radius: 10px; -fx-padding: 20px;");
                 Label decisionTitle = new Label("Your Decision");
                 decisionTitle.setFont(Font.font("Georgia", FontWeight.BOLD, 16));
 
+                // Status message (shown after decision)
+                decisionStatusLabel = new Label();
+                decisionStatusLabel.setFont(Font.font("Segoe UI", FontWeight.BOLD, 14));
+                decisionStatusLabel.setWrapText(true);
+                decisionStatusLabel.setPadding(new Insets(10, 0, 10, 0));
+
+                if (decisionMade) {
+                    if ("APPROVED".equals(currentStatus)) {
+                        decisionStatusLabel.setText("✅ This proposal has been APPROVED.");
+                        decisionStatusLabel.setTextFill(Color.web("#1D9E5C"));
+                    } else if ("REJECTED".equals(currentStatus)) {
+                        decisionStatusLabel.setText("❌ This proposal has been REJECTED.");
+                        decisionStatusLabel.setTextFill(Color.web("#D93025"));
+                    }
+                }
+
+                // Show existing admin comment if any
+                String adminComment = rs.getString("admin_decision");
+                if (adminComment != null && !adminComment.isEmpty()) {
+                    Label commentLabel = new Label("Admin Comment: " + adminComment);
+                    commentLabel.setFont(Font.font("Segoe UI", 13));
+                    commentLabel.setTextFill(Color.web("#6B7A99"));
+                    commentLabel.setWrapText(true);
+                    commentLabel.setPadding(new Insets(5, 0, 5, 0));
+                    decisionCard.getChildren().add(commentLabel);
+                }
+
+                String rejectionReason = rs.getString("rejection_reason");
+                if (rejectionReason != null && !rejectionReason.isEmpty()) {
+                    Label rejectLabel = new Label("Rejection Reason: " + rejectionReason);
+                    rejectLabel.setFont(Font.font("Segoe UI", 13));
+                    rejectLabel.setTextFill(Color.web("#D93025"));
+                    rejectLabel.setWrapText(true);
+                    rejectLabel.setPadding(new Insets(5, 0, 5, 0));
+                    decisionCard.getChildren().add(rejectLabel);
+                }
+
+                // Comment area and buttons (hidden after decision)
                 TextArea commentArea = new TextArea();
                 commentArea.setPromptText("Add comments (optional)");
                 commentArea.setPrefRowCount(3);
+                commentArea.setVisible(!decisionMade);
+                commentArea.setManaged(!decisionMade);
 
-                HBox buttonRow = new HBox(10);
-                Button approveBtn = new Button("✅ Approve");
+                buttonRow = new HBox(10);
+                approveBtn = new Button("✅ Approve");
                 approveBtn.setStyle("-fx-background-color: #1D9E5C; -fx-text-fill: white; -fx-padding: 10px 20px; -fx-cursor: hand; -fx-background-radius: 6px;");
 
-                Button rejectBtn = new Button("❌ Reject");
+                rejectBtn = new Button("❌ Reject");
                 rejectBtn.setStyle("-fx-background-color: #D93025; -fx-text-fill: white; -fx-padding: 10px 20px; -fx-cursor: hand; -fx-background-radius: 6px;");
 
-                approveBtn.setOnAction(e -> processDecision("APPROVED", commentArea.getText(), null));
-                rejectBtn.setOnAction(e -> processDecision("REJECTED", null, commentArea.getText())); // rejection reason goes in rejection_reason column
+                approveBtn.setOnAction(e -> processDecision("APPROVED", commentArea.getText(), null, commentArea));
+                rejectBtn.setOnAction(e -> processDecision("REJECTED", null, commentArea.getText(), commentArea));
+
+                // Disable if already decided
+                if (decisionMade) {
+                    approveBtn.setDisable(true);
+                    rejectBtn.setDisable(true);
+                    approveBtn.setOpacity(0.5);
+                    rejectBtn.setOpacity(0.5);
+                    approveBtn.setVisible(false);
+                    rejectBtn.setVisible(false);
+                    approveBtn.setManaged(false);
+                    rejectBtn.setManaged(false);
+                }
 
                 buttonRow.getChildren().addAll(approveBtn, rejectBtn);
-                decisionCard.getChildren().addAll(decisionTitle, commentArea, buttonRow);
+                decisionCard.getChildren().addAll(decisionTitle, decisionStatusLabel, commentArea, buttonRow);
 
                 getChildren().addAll(headerCard, detailsGrid, decisionCard);
             }
@@ -119,7 +185,7 @@ public class AdminProposalDetailView extends VBox {
         }
     }
 
-    private void processDecision(String newStatus, String adminComment, String rejectionReason) {
+    private void processDecision(String newStatus, String adminComment, String rejectionReason, TextArea commentArea) {
         String query = "UPDATE event_proposals SET status = ?, admin_decision = ?, rejection_reason = ? WHERE proposal_id = ?";
         try (PreparedStatement stmt = connection.prepareStatement(query)) {
             stmt.setString(1, newStatus);
@@ -131,13 +197,40 @@ public class AdminProposalDetailView extends VBox {
             // Send notification to president
             sendNotification(newStatus);
 
+            decisionMade = true;
+
+            // Update UI - disable buttons and show status
+            if (approveBtn != null) {
+                approveBtn.setDisable(true);
+                approveBtn.setOpacity(0.5);
+                approveBtn.setVisible(false);
+                approveBtn.setManaged(false);
+            }
+            if (rejectBtn != null) {
+                rejectBtn.setDisable(true);
+                rejectBtn.setOpacity(0.5);
+                rejectBtn.setVisible(false);
+                rejectBtn.setManaged(false);
+            }
+            if (commentArea != null) {
+                commentArea.setVisible(false);
+                commentArea.setManaged(false);
+            }
+
+            if ("APPROVED".equals(newStatus)) {
+                decisionStatusLabel.setText("✅ This proposal has been APPROVED.");
+                decisionStatusLabel.setTextFill(Color.web("#1D9E5C"));
+            } else {
+                decisionStatusLabel.setText("❌ This proposal has been REJECTED.");
+                decisionStatusLabel.setTextFill(Color.web("#D93025"));
+            }
+
             Alert alert = new Alert(Alert.AlertType.INFORMATION);
             alert.setTitle("Success");
             alert.setHeaderText(null);
             alert.setContentText("Proposal " + newStatus.toLowerCase() + " successfully.");
             alert.showAndWait();
 
-            onBack.run();   // go back to the list
         } catch (SQLException e) {
             e.printStackTrace();
             Alert alert = new Alert(Alert.AlertType.ERROR, "Error: " + e.getMessage());
@@ -146,7 +239,6 @@ public class AdminProposalDetailView extends VBox {
     }
 
     private void sendNotification(String newStatus) {
-        // Find president user id for this proposal's society
         String findPresident = """
             SELECT u.user_id FROM users u
             JOIN societies s ON u.user_id = s.president_id
@@ -159,10 +251,11 @@ public class AdminProposalDetailView extends VBox {
             if (rs.next()) {
                 int presidentId = rs.getInt("user_id");
                 String message = "Your proposal has been " + newStatus.toLowerCase() + " by the admin.";
-                String insertNotif = "INSERT INTO notifications (recipient_id, event_type, message) VALUES (?, 'PROPOSAL_' + ?, ?)";
+                String eventType = "PROPOSAL_" + newStatus;
+                String insertNotif = "INSERT INTO notifications (recipient_id, event_type, message) VALUES (?, ?, ?)";
                 try (PreparedStatement notifStmt = connection.prepareStatement(insertNotif)) {
                     notifStmt.setInt(1, presidentId);
-                    notifStmt.setString(2, newStatus);
+                    notifStmt.setString(2, eventType);
                     notifStmt.setString(3, message);
                     notifStmt.executeUpdate();
                 }

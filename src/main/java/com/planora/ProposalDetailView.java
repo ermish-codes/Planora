@@ -294,6 +294,9 @@ public class ProposalDetailView extends VBox {
             stmt.setInt(3, proposalId);
             stmt.executeUpdate();
 
+            // Send notifications
+            sendStatusNotifications(status);
+
             Alert alert = new Alert(Alert.AlertType.INFORMATION);
             alert.setTitle("Success");
             alert.setHeaderText(null);
@@ -306,5 +309,56 @@ public class ProposalDetailView extends VBox {
             Alert alert = new Alert(Alert.AlertType.ERROR, "Failed to update: " + e.getMessage());
             alert.showAndWait();
         }
+    }
+
+    private void sendStatusNotifications(String status) {
+        // Get proposal and society info
+        String infoQuery = "SELECT p.event_name, p.society_id, s.president_id, s.mentor_id " +
+                "FROM event_proposals p JOIN societies s ON p.society_id = s.society_id " +
+                "WHERE p.proposal_id = ?";
+        try (PreparedStatement stmt = connection.prepareStatement(infoQuery)) {
+            stmt.setInt(1, proposalId);
+            ResultSet rs = stmt.executeQuery();
+            if (rs.next()) {
+                String eventName = rs.getString("event_name");
+                int presidentId = rs.getInt("president_id");
+                int mentorId = rs.getInt("mentor_id");
+
+                String message = "";
+                String eventType = "";
+                int recipientId = 0;
+
+                if ("RECOMMENDED".equals(status)) {
+                    // Notify Admin
+                    message = "Proposal \"" + eventName + "\" has been recommended for approval.";
+                    eventType = "PROPOSAL_RECOMMENDED";
+                    // Get admin ID
+                    String adminQuery = "SELECT user_id FROM users WHERE role = 'ADMIN'";
+                    try (Statement s = connection.createStatement();
+                         ResultSet ar = s.executeQuery(adminQuery)) {
+                        if (ar.next()) {
+                            String insertNotif = "INSERT INTO notifications (recipient_id, event_type, message) VALUES (?, ?, ?)";
+                            try (PreparedStatement ns = connection.prepareStatement(insertNotif)) {
+                                ns.setInt(1, ar.getInt("user_id"));
+                                ns.setString(2, eventType);
+                                ns.setString(3, message);
+                                ns.executeUpdate();
+                            }
+                        }
+                    }
+                } else if ("MODIFICATION_REQUESTED".equals(status)) {
+                    // Notify President
+                    message = "Proposal \"" + eventName + "\" requires modifications. Please review the feedback.";
+                    eventType = "PROPOSAL_MODIFICATION_REQUESTED";
+                    String insertNotif = "INSERT INTO notifications (recipient_id, event_type, message) VALUES (?, ?, ?)";
+                    try (PreparedStatement ns = connection.prepareStatement(insertNotif)) {
+                        ns.setInt(1, presidentId);
+                        ns.setString(2, eventType);
+                        ns.setString(3, message);
+                        ns.executeUpdate();
+                    }
+                }
+            }
+        } catch (SQLException e) { e.printStackTrace(); }
     }
 }

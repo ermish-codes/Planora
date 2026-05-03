@@ -24,6 +24,11 @@ public class SubmitProposalView extends VBox {
     private static final String C_TEXT_MUTED = "#6B7A99";
     private static final String C_BORDER = "#E2E8F5";
 
+    // Store these for notification
+    private int savedSocietyId;
+    private String savedEventName;
+    private int savedProposalId;
+
     public SubmitProposalView(Connection connection, Main.User user, Runnable onBack) {
         this.connection = connection;
         this.currentUser = user;
@@ -106,10 +111,11 @@ public class SubmitProposalView extends VBox {
                 return;
             }
 
-            int societyId = Integer.parseInt(societySelection.split(" - ")[0]);
+            savedSocietyId = Integer.parseInt(societySelection.split(" - ")[0]);
+            savedEventName = eventName;
             double budget = budgetText.isEmpty() ? 0 : Double.parseDouble(budgetText);
 
-            submitProposalAndContinue(societyId, eventName, objectives, startDate, endDate, venue, budget);
+            submitProposalAndContinue(savedSocietyId, eventName, objectives, startDate, endDate, venue, budget);
             errorLabel.setVisible(false);
         });
 
@@ -165,16 +171,36 @@ public class SubmitProposalView extends VBox {
             stmt.setInt(8, currentUser.userId);
 
             ResultSet rs = stmt.executeQuery();
-            int proposalId = 0;
-            if (rs.next()) proposalId = rs.getInt(1);
+            savedProposalId = 0;
+            if (rs.next()) savedProposalId = rs.getInt(1);
 
-            showDayPickerForBooking(proposalId, startDate, endDate);
+            // Notification moved to Done button - not here anymore
+            showDayPickerForBooking(savedProposalId, startDate, endDate);
 
         } catch (SQLException e) {
             e.printStackTrace();
             Alert alert = new Alert(Alert.AlertType.ERROR, "Failed to submit proposal: " + e.getMessage());
             alert.showAndWait();
         }
+    }
+
+    private void notifyMentorOfNewProposal() {
+        String query = "SELECT mentor_id FROM societies WHERE society_id = ?";
+        try (PreparedStatement stmt = connection.prepareStatement(query)) {
+            stmt.setInt(1, savedSocietyId);
+            ResultSet rs = stmt.executeQuery();
+            if (rs.next()) {
+                int mentorId = rs.getInt("mentor_id");
+                if (mentorId > 0) {
+                    String insertNotif = "INSERT INTO notifications (recipient_id, event_type, message) VALUES (?, 'PROPOSAL_SUBMITTED', ?)";
+                    try (PreparedStatement notifStmt = connection.prepareStatement(insertNotif)) {
+                        notifStmt.setInt(1, mentorId);
+                        notifStmt.setString(2, "New proposal \"" + savedEventName + "\" submitted for your review.");
+                        notifStmt.executeUpdate();
+                    }
+                }
+            }
+        } catch (SQLException e) { e.printStackTrace(); }
     }
 
     private void showDayPickerForBooking(int proposalId, LocalDate startDate, LocalDate endDate) {
@@ -234,7 +260,10 @@ public class SubmitProposalView extends VBox {
 
         Button doneBtn = new Button("Done – Return to Dashboard");
         doneBtn.setStyle("-fx-background-color: transparent; -fx-text-fill: #1C3461; -fx-font-size: 13px; -fx-cursor: hand;");
-        doneBtn.setOnAction(e -> onBack.run());
+        doneBtn.setOnAction(e -> {
+            notifyMentorOfNewProposal();  // Notification fires HERE - after resources done
+            onBack.run();
+        });
 
         buttons.getChildren().addAll(bookBtn, doneBtn);
         dayPickerBox.getChildren().addAll(backBtn, title, rangeLabel, dayPicker, errorLabel, buttons);

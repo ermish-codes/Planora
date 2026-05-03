@@ -1,5 +1,5 @@
 package com.planora;
-
+import javafx.animation.KeyFrame;
 import javafx.animation.*;
 import javafx.application.Application;
 import javafx.application.Platform;
@@ -16,14 +16,21 @@ import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 import javafx.stage.Stage;
 import javafx.util.Duration;
-
+import javafx.animation.Timeline;
 import java.sql.*;
+import java.awt.SystemTray;
+import java.awt.TrayIcon;
+import java.awt.Taskbar;
+
+
 
 public class Main extends Application {
 
     private Stage primaryStage;
     private Connection connection;
     private StackPane rootOverlay;
+    private TrayIcon trayIcon;
+    private java.awt.Image largeIcon;
 
     // ── Database config ──────────────────────────────────────────────────────
     private static final String DB_URL =
@@ -43,6 +50,9 @@ public class Main extends Application {
     private static final String C_WARNING      = "#E07B2A";
     private static final String C_DANGER       = "#D93025";
     private static final String C_BORDER       = "#E2E8F5";
+
+    private javafx.animation.Timeline notificationPoller;
+    private User currentLoggedInUser;
 
     // ─────────────────────────────────────────────────────────────────────────
     @Override
@@ -64,7 +74,102 @@ public class Main extends Application {
         primaryStage.centerOnScreen();
         primaryStage.show();
 
+        setupSystemTray();
+        showSystemNotification("Test", "If you see this, system tray works!");
         showLoginScreen();
+    }
+
+    // ── System Tray Setup ─────────────────────────────────────────────────────
+    private void setupSystemTray() {
+        if (!SystemTray.isSupported()) return;
+        try {
+            // Load icon
+            java.awt.Image img = javax.imageio.ImageIO.read(
+                    getClass().getResourceAsStream("/3p.png")
+            );
+
+            // Large icon for notifications
+            largeIcon = img.getScaledInstance(32, 32, java.awt.Image.SCALE_SMOOTH);
+
+            // Tray icon (16x16)
+            java.awt.Image trayImage = img.getScaledInstance(16, 16, java.awt.Image.SCALE_SMOOTH);
+
+            trayIcon = new TrayIcon(trayImage, "Planora - Society Management System");
+            trayIcon.setImageAutoSize(true);
+
+            trayIcon.addActionListener(e -> {
+                Platform.runLater(() -> {
+                    primaryStage.show();
+                    primaryStage.toFront();
+                });
+            });
+
+            SystemTray.getSystemTray().add(trayIcon);
+
+            // Taskbar icon
+            try {
+                java.awt.Taskbar taskbar = java.awt.Taskbar.getTaskbar();
+                taskbar.setIconImage(img);
+            } catch (Exception ignored) {}
+
+            // Window icon
+            primaryStage.getIcons().add(new javafx.scene.image.Image(
+                    getClass().getResourceAsStream("/3p.png")
+            ));
+
+        } catch (Exception e) {
+            System.err.println("Could not setup system tray: " + e.getMessage());
+        }
+    }
+    private void startNotificationPolling(User user) {
+        this.currentLoggedInUser = user;
+
+        if (notificationPoller != null) {
+            notificationPoller.stop();
+        }
+
+        notificationPoller = new Timeline(
+                new KeyFrame(Duration.seconds(5), e -> {
+                    Platform.runLater(() -> {
+                        String query = "SELECT COUNT(*) FROM notifications WHERE recipient_id = ? AND is_read = 0 AND sent_at > DATEADD(SECOND, -10, GETDATE())";
+                        try (PreparedStatement stmt = connection.prepareStatement(query)) {
+                            stmt.setInt(1, user.userId);
+                            ResultSet rs = stmt.executeQuery();
+                            if (rs.next() && rs.getInt(1) > 0) {
+                                String msgQuery = "SELECT TOP 1 message FROM notifications WHERE recipient_id = ? ORDER BY sent_at DESC";
+                                try (PreparedStatement mStmt = connection.prepareStatement(msgQuery)) {
+                                    mStmt.setInt(1, user.userId);
+                                    ResultSet mRs = mStmt.executeQuery();
+                                    if (mRs.next()) {
+                                        showSystemNotification("Planora", mRs.getString("message"));
+                                    }
+                                }
+                            }
+                        } catch (SQLException ex) {
+                            ex.printStackTrace();
+                        }
+                    });
+                })
+        );
+        notificationPoller.setCycleCount(Timeline.INDEFINITE);
+        notificationPoller.play();
+    }
+    public void showSystemNotification(String title, String message) {
+        if (trayIcon != null) {
+            if (largeIcon != null) {
+                trayIcon.setImage(largeIcon);
+                trayIcon.displayMessage(title, message, TrayIcon.MessageType.INFO);
+                // Switch back to small icon after notification
+                try {
+                    java.awt.Image img = javax.imageio.ImageIO.read(
+                            getClass().getResourceAsStream("/3p.png")
+                    );
+                    trayIcon.setImage(img.getScaledInstance(16, 16, java.awt.Image.SCALE_SMOOTH));
+                } catch (Exception ignored) {}
+            } else {
+                trayIcon.displayMessage(title, message, TrayIcon.MessageType.INFO);
+            }
+        }
     }
 
     // ── Database methods ──────────────────────────────────────────────────────
@@ -121,6 +226,37 @@ public class Main extends Application {
                 m.setInt(1, mentorId); m.executeUpdate();
             }
         } catch (SQLException e) { e.printStackTrace(); }
+    }
+
+    // ── Notification Methods ──────────────────────────────────────────────────
+    public void insertNotification(int recipientId, String eventType, String message) {
+        String query = "INSERT INTO notifications (recipient_id, event_type, message) VALUES (?, ?, ?)";
+        try (PreparedStatement stmt = connection.prepareStatement(query)) {
+            stmt.setInt(1, recipientId);
+            stmt.setString(2, eventType);
+            stmt.setString(3, message);
+            stmt.executeUpdate();
+
+        } catch (SQLException e) { e.printStackTrace(); }
+    }
+
+    private int getUnreadNotificationCount(int userId) {
+        String query = "SELECT COUNT(*) FROM notifications WHERE recipient_id = ? AND is_read = 0";
+        try (PreparedStatement stmt = connection.prepareStatement(query)) {
+            stmt.setInt(1, userId);
+            ResultSet rs = stmt.executeQuery();
+            if (rs.next()) return rs.getInt(1);
+        } catch (SQLException e) { e.printStackTrace(); }
+        return 0;
+    }
+
+    private void showNotificationsWindow(User user) {
+        NotificationsView notifView = new NotificationsView(connection, user, () -> showDashboard(user));
+        rootOverlay.getChildren().clear();
+        rootOverlay.getChildren().add(notifView);
+        notifView.setOpacity(0);
+        FadeTransition ft = new FadeTransition(Duration.millis(350), notifView);
+        ft.setFromValue(0); ft.setToValue(1); ft.play();
     }
 
     // ── Public dialog method called from AdminDashboard ───────────────────────
@@ -194,6 +330,9 @@ public class Main extends Application {
     private void showLoginScreen() {
         HBox root = new HBox();
         root.setPrefSize(1100, 700);
+        if (notificationPoller != null) {
+            notificationPoller.stop();
+        }
 
         StackPane brandPanel = new StackPane();
         brandPanel.setPrefWidth(440);
@@ -348,6 +487,8 @@ public class Main extends Application {
             case "MENTOR"    -> content.getChildren().add(new MentorDashboard(user, connection));
         }
 
+        startNotificationPolling(user);
+
         ScrollPane scroll = new ScrollPane(content);
         scroll.setFitToWidth(true);
         scroll.setStyle("-fx-background: " + C_BG + "; -fx-background-color: " + C_BG + ";");
@@ -384,6 +525,20 @@ public class Main extends Application {
         userLabel.setFont(Font.font("Segoe UI", 13));
         userLabel.setTextFill(Color.web("#FFFFFF", 0.95));
 
+        // Notification Bell
+        int unreadCount = getUnreadNotificationCount(user.userId);
+        Button bellBtn = new Button("🔔");
+        bellBtn.setFont(Font.font("Segoe UI", 18));
+        bellBtn.setTextFill(Color.WHITE);
+        bellBtn.setStyle("-fx-background-color: transparent; -fx-cursor: hand; -fx-padding: 0 8px;");
+        bellBtn.setOnAction(e -> showNotificationsWindow(user));
+
+        if (unreadCount > 0) {
+            bellBtn.setText("🔔 (" + unreadCount + ")");
+            bellBtn.setTextFill(Color.WHITE);
+            bellBtn.setFont(Font.font("Segoe UI", FontWeight.BOLD, 14));
+        }
+
         Button logoutBtn = new Button("Sign Out");
         logoutBtn.setStyle(
                 "-fx-background-color: transparent;" +
@@ -405,7 +560,7 @@ public class Main extends Application {
                         "-fx-background-color: transparent;")));
         logoutBtn.setOnAction(e -> showLoginScreen());
 
-        header.getChildren().addAll(logoLabel, spacer, avatar, userLabel, logoutBtn);
+        header.getChildren().addAll(logoLabel, spacer, bellBtn, avatar, userLabel, logoutBtn);
         return header;
     }
 
@@ -563,7 +718,7 @@ public class Main extends Application {
         public String name;
         public String description;
         public String status;
-        public String presidentName;  // ← ADD THIS
+        public String presidentName;
         public String mentorName;
     }
 
